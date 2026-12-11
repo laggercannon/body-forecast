@@ -130,3 +130,5 @@ code { background: #0d1220; padding: 1px 5px; border-radius: 5px; font-size: 13p
 .bp-fig .bp-tag { position: absolute; top: 8px; padding: 3px 8px; border-radius: 8px; background: #000a; font-size: 13px; font-weight: 700; pointer-events: none; }
 .bp-fig .bp-tag.l { left: 8px; } .bp-fig .bp-tag.r { right: 8px; color: var(--acc2); }
 .bp-fig .bp-x { position: absolute; bottom: 8px; right: 8px; padding: 5px 10px; font-size: 13px; background: #000a; }
+.bv-wrap { display: grid; gap: 6px; }
+.bv-ctl { justify-content: center; gap: 8px; }

@@ -26,20 +26,27 @@ async function toCanvas(fileOrBlob) {
   return c;
 }
 
+// Find the body in a canvas: joints (in canvas pixels) + body outline mask (optionally made `shrink` times smaller).
+export async function detect(cv, shrink = 1) {
+  const lm = await landmarker();
+  const res = lm.detect(cv);
+  const pts = res.landmarks?.[0], mk = res.segmentationMasks?.[0];
+  if (!pts || !mk) { mk?.close(); return null; }
+  const f = mk.getAsFloat32Array(), W0 = mk.width, H0 = mk.height; mk.close();
+  const mw = Math.floor(W0 / shrink), mh = Math.floor(H0 / shrink), mask = new Uint8Array(mw * mh);
+  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) mask[y * mw + x] = f[(y * shrink) * W0 + x * shrink] * 255;
+  return { pts, lm: pts.map(p => ({ x: p.x * cv.width, y: p.y * cv.height, v: p.visibility ?? 1 })), mask, mw, mh };
+}
+
 // Find the body in a photo. Returns everything needed to reshape it later (stored on the phone).
 export async function analyzePhoto(file) {
   const cv = await toCanvas(file);
-  const lm = await landmarker();
-  const res = lm.detect(cv);
-  const pts = res.landmarks?.[0];
-  const mk = res.segmentationMasks?.[0];
-  if (!pts || !mk) { mk?.close(); throw new Error('I couldn’t find a person in this photo. Use a photo with your whole body in it.'); }
-  const f = mk.getAsFloat32Array(), mask = new Uint8Array(f.length);
-  for (let i = 0; i < f.length; i++) mask[i] = f[i] * 255;
-  const mw = mk.width, mh = mk.height; mk.close();
+  const d = await detect(cv);
+  if (!d) throw new Error('I couldn’t find a person in this photo. Use a photo with your whole body in it.');
+  const { pts, mask, mw, mh } = d;
   const vis = i => (pts[i].visibility ?? 1) > 0.5;
   if (![11, 12, 23, 24].every(vis)) throw new Error('I need to see your shoulders and hips. Stand back so your whole body is in the picture.');
-  const lmk = pts.map(p => ({ x: p.x * cv.width, y: p.y * cv.height, v: p.visibility ?? 1 }));
+  const lmk = d.lm;
   const shMid = mid(lmk[11], lmk[12]), hipMid = mid(lmk[23], lmk[24]);
   const torsoLen = Math.hypot(shMid.x - hipMid.x, shMid.y - hipMid.y);
   const side = Math.abs(lmk[11].x - lmk[12].x) < 0.38 * torsoLen;
@@ -63,7 +70,7 @@ function buildParts(A, R) {
     const B = R.bands; if (t <= B[0].t) return B[0][key]; if (t >= B[B.length - 1].t) return B[B.length - 1][key];
     for (let i = 1; i < B.length; i++) if (t <= B[i].t) return lerp(B[i - 1][key], B[i][key], (t - B[i - 1].t) / (B[i].t - B[i - 1].t));
   };
-  const side = A.view === 'side';
+  const sideW = A.sideness ?? (A.view === 'side' ? 1 : 0), side = sideW > 0.5;   // video frames turn smoothly front <-> side
 
   // limbs
   const limbs = [];
@@ -115,15 +122,15 @@ function buildParts(A, R) {
   for (let y = yTop; y <= yBot; y++) {
     const t = tOf(y), tt = Math.max(0, Math.min(1, t));
     let fa, fb;   // side view: belly depth changes at least as much as waist width
-    if (side) { const belly = Math.max(0, 1 - Math.abs(tt - 0.3) / 0.35), f0 = Math.min(bandAt(tt, 'zf'), bandAt(tt, 'x')), front = 1 - (1 + 1.3 * belly) * (1 - f0), back = bandAt(tt, 'zb'); fa = A.facing > 0 ? front : back; fb = A.facing > 0 ? back : front; }
-    else fa = fb = bandAt(tt, 'x');
+    { const belly = Math.max(0, 1 - Math.abs(tt - 0.3) / 0.35), f0 = Math.min(bandAt(tt, 'zf'), bandAt(tt, 'x')), front = 1 - (1 + 1.3 * belly) * (1 - f0), back = bandAt(tt, 'zb'), fx = bandAt(tt, 'x');
+      fa = lerp(fx, A.facing > 0 ? front : back, sideW); fb = lerp(fx, A.facing > 0 ? back : front, sideW); }
     const fade = Math.max(0, Math.min(1, (y - yTop) / (0.06 * torsoLen), (yBot - y) / (0.12 * torsoLen)));   // ease in/out at the ends
     rows.set(y, { c: cOf(t), a: knotAt(t, 'a'), b: knotAt(t, 'b'), ga: knotAt(t, 'ga'), gb: knotAt(t, 'gb'), fa: lerp(1, fa, fade), fb: lerp(1, fb, fade) });
   }
 
   // face (front only): cheeks and jaw follow the body a little
   let face = null;
-  if (!side && lm[7].v > 0.5 && lm[8].v > 0.5) {
+  if (!side && lm[0].v > 0.6 && lm[7].v > 0.5 && lm[8].v > 0.5) {
     const meanX = R.bands.reduce((s, b) => s + b.x, 0) / R.bands.length;
     const eyeY = (lm[2].y + lm[5].y) / 2, mouthY = (lm[9].y + lm[10].y) / 2;
     face = { c: lm[0].x, hw: Math.abs(lm[7].x - lm[8].x) / 2, y0: eyeY, y1: mouthY + 1.1 * (mouthY - eyeY), f: 1 + 0.4 * (meanX - 1) };

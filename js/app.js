@@ -434,6 +434,9 @@ async function bpLoad() {
     const A = await M.loadPhoto(slot).catch(() => null);
     if (A) bpSlots[slot] = { A, img: await createImageBitmap(A.blob) };
   }
+  bv.data = await M.loadPhoto('video').catch(() => null);
+  const cached = bv.data && await M.loadPhoto('video-fut').catch(() => null);
+  if (cached) { bv.fut = cached.blobs; bv.key = cached.key; }
   bpBuild(); bpUpdate();
 }
 function bpBuild() {
@@ -456,9 +459,10 @@ function bpBuild() {
     };
     S.fig = fig; box.appendChild(fig);
   }
+  bvBuild(box);
 }
 function bpUpdate() {
-  if (!proj || !Object.values(bpSlots).some(Boolean)) return;
+  if (!proj || !(Object.values(bpSlots).some(Boolean) || bv.data)) return;
   clearTimeout(bpTimer);
   bpTimer = setTimeout(async () => {
     const run = ++bpRun;
@@ -471,8 +475,95 @@ function bpUpdate() {
       M.reshape(S.A, S.img, R, S.fig.querySelector('.bp-fut'));
       S.fig.querySelector('.bp-tag.r').textContent = $('capFuture').textContent.split(' · ')[0];
     }
+    bvRender(R);
   }, 120);
 }
+
+// ---------------- your video (turning around, reshaped frame by frame) ----------------
+const bv = { data: null, fut: null, key: '', run: 0, fig: null, timer: null, file: null };
+const BV = () => import('./bodyvideo.js');
+const futLabel = () => $('capFuture').textContent.split(' · ')[0];
+function bvBuild(box) {
+  clearInterval(bv.timer); bv.fig = null; bv.file = null;
+  if (!bv.data) return;
+  const V = bv.data, wrap = document.createElement('div'); wrap.className = 'bv-wrap';
+  wrap.innerHTML = `<figure class="bp-fig"><canvas class="bp-fut"></canvas><canvas class="bp-now"></canvas><div class="bp-line"></div>
+      <span class="bp-tag l">Now</span><span class="bp-tag r"></span><button class="bp-x">✕ Remove</button></figure>
+    <div class="row bv-ctl"><button class="bv-play">⏸ Pause</button><button class="bv-save">💾 Save video</button></div>`;
+  const fig = wrap.querySelector('figure'), now = fig.querySelector('.bp-now'), fut = fig.querySelector('.bp-fut');
+  for (const c of [now, fut]) { c.width = V.w; c.height = V.h; }
+  const setX = f => { f = Math.max(0, Math.min(1, f)); now.style.clipPath = `inset(0 ${100 - f * 100}% 0 0)`; fig.querySelector('.bp-line').style.left = f * 100 + '%'; };
+  setX(0.5);
+  const at = e => { const r = fig.getBoundingClientRect(); setX((e.clientX - r.left) / r.width); };
+  fig.addEventListener('pointerdown', e => { if (e.target.closest('.bp-x')) return; fig.setPointerCapture(e.pointerId); at(e); fig.onpointermove = at; });
+  fig.addEventListener('pointerup', () => (fig.onpointermove = null));
+  fig.querySelector('.bp-x').onclick = async () => {
+    if (!confirm('Remove this video from the app?')) return;
+    const M = await BP(); await M.deletePhoto('video'); await M.deletePhoto('video-fut');
+    Object.assign(bv, { data: null, fut: null, key: '' }); bpBuild();
+  };
+  // play in a loop
+  let i = 0, busy = false, playing = true;
+  const show = async k => {
+    if (busy) return; busy = true;
+    try {
+      const F = V.frames[k], [a, b] = await Promise.all([createImageBitmap(F.blob), createImageBitmap(bv.fut?.[k] || F.blob)]);
+      now.getContext('2d').drawImage(a, 0, 0); fut.getContext('2d').drawImage(b, 0, 0); a.close?.(); b.close?.();
+    } finally { busy = false; }
+  };
+  show(0);
+  bv.timer = setInterval(() => {
+    if (!fig.isConnected) return clearInterval(bv.timer);
+    if (!playing || document.hidden) return;
+    i = (i + 1) % V.frames.length; show(i);
+  }, 1000 / V.fps);
+  const play = wrap.querySelector('.bv-play');
+  play.onclick = () => { playing = !playing; play.textContent = playing ? '⏸ Pause' : '▶ Play'; };
+  const save = wrap.querySelector('.bv-save');
+  save.onclick = async () => {
+    if (bv.file) {   // second tap: hand the finished video to the phone (Save Video / TikTok / etc.)
+      if (navigator.canShare?.({ files: [bv.file] })) { try { await navigator.share({ files: [bv.file], title: 'Body Forecast' }); } catch { /* closed the share sheet */ } }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(bv.file); a.download = bv.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+      return;
+    }
+    if (!bv.fut) return msg('bpMsg', 'One moment — the video is still being made.');
+    save.disabled = true; save.textContent = '⏺ Making video…';
+    try {
+      bv.file = await (await BV()).exportVideo(V, bv.fut, futLabel());
+      save.textContent = '📤 Share / save video';
+      msg('bpMsg', 'Your before/after video is ready. Tap “Share / save video”, then “Save Video”.');
+    } catch (err) { console.error(err); save.textContent = '💾 Save video'; msg('bpMsg', 'Sorry, saving didn’t work: ' + (err.message || err), true); }
+    finally { save.disabled = false; }
+  };
+  bv.fig = fig; box.appendChild(wrap);
+}
+async function bvRender(R) {
+  if (!bv.data || !bv.fig) return;
+  const key = JSON.stringify(R), tag = bv.fig.querySelector('.bp-tag.r');
+  if (key === bv.key && bv.fut) { tag.textContent = futLabel(); return; }
+  const run = ++bv.run;
+  const fut = await (await BV()).renderVideo(bv.data, R, p => { if (run === bv.run) tag.textContent = `Making ${futLabel().toLowerCase()}… ${Math.round(p * 100)}%`; }, () => run !== bv.run);
+  if (!fut || run !== bv.run) return;
+  bv.fut = fut; bv.key = key; bv.file = null; tag.textContent = futLabel();
+  const sv = bv.fig?.parentElement.querySelector('.bv-save'); if (sv) sv.textContent = '💾 Save video';
+  (await BP()).savePhoto('video-fut', { key, blobs: fut }).catch(() => {});
+}
+$('bpVideo').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  const bar = $('bpProg'); bar.hidden = false; bar.firstElementChild.style.width = '2%';
+  msg('bpMsg', 'Finding your body in every frame… this takes about 10–30 seconds. Keep the app open.');
+  try {
+    const V = await (await BV()).analyzeVideo(file, p => (bar.firstElementChild.style.width = Math.round(p * 100) + '%'));
+    const M = await BP();
+    await M.deletePhoto('video-fut'); await M.savePhoto('video', V);
+    Object.assign(bv, { data: V, fut: null, key: '' });
+    msg('bpMsg', 'Got it! Your video is being reshaped — then drag the line to compare, and try the days slider.');
+    bpLoaded = true; bpBuild(); bpUpdate();
+  } catch (err) {
+    console.error(err);
+    msg('bpMsg', err.message?.startsWith('I ') ? err.message : 'Sorry, that video didn’t work: ' + (err.message || err), true);
+  } finally { bar.firstElementChild.style.width = '100%'; setTimeout(() => (bar.hidden = true), 300); }
+};
 for (const [id, slot] of [['bpFront', 'front'], ['bpSide', 'side']]) {
   $(id).onchange = async e => {
     const file = e.target.files[0]; e.target.value = ''; if (!file) return;
