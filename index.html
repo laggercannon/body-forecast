@@ -116,7 +116,7 @@
         <div class="bp-views" id="bpViews"></div>
       </div>
       <div class="card"><h2>Projection</h2><table class="proj" id="fcTable"></table></div>
-      <p class="note">Rough estimate, not medical advice. It assumes you keep eating and moving exactly like the last 7 logged days. Uses Mifflin-St Jeor resting burn, about 7,700 kcal per kg, and a fat/lean split (Forbes). Real bodies also shift water weight day to day. The 3D figure is a general human shape, not a scan of you. The further ahead you look, the rougher the guess.</p>
+      <p class="note">Rough estimate, not medical advice. It assumes you keep eating and moving exactly like the last 7 logged days. Uses Mifflin-St Jeor resting burn, about 7,700 kcal per kg, and a fat/lean split (Forbes). Lifting (strength workouts in the last 4 weeks), protein and your experience decide how much muscle you keep and build. Real bodies also shift water weight day to day. The 3D figure is a general human shape, not a scan of you. The further ahead you look, the rougher the guess.</p>
     </div>
   </section>
 
@@ -173,6 +173,10 @@ date,type,minutes,kcal
       <div class="field"><span>Days without Watch data</span>
         <select id="pLife">
           <option value="1.2">Mostly sitting</option><option value="1.3">Some walking</option><option value="1.45">On my feet a lot</option>
+        </select></div>
+      <div class="field"><span>Lifting experience</span>
+        <select id="pLift">
+          <option value="new">New / less than 1 year</option><option value="some">1–3 years</option><option value="years">3+ years</option>
         </select></div>
       <button class="primary wide">Save</button>
       <div id="profileMsg" class="result"></div>

@@ -300,7 +300,7 @@ function setUnits(u) {
 document.querySelectorAll('[data-units]').forEach(b => b.onclick = () => { readProfile(); setUnits(b.dataset.units); });
 function fillProfile() {
   const p = state.profile;
-  $('pSex').value = p.sex; $('pAge').value = p.age ?? ''; $('pLife').value = String(p.lifestyle || 1.2);
+  $('pSex').value = p.sex; $('pAge').value = p.age ?? ''; $('pLife').value = String(p.lifestyle || 1.2); $('pLift').value = p.liftExp || 'new';
   $('pBF').value = p.bodyFatPct ?? '';
   if (p.heightCm) { const inch = cmToIn(p.heightCm); $('pFt').value = Math.floor(inch / 12); $('pIn').value = Math.round((inch % 12) * 10) / 10; $('pCm').value = Math.round(p.heightCm); }
   $('pW').value = p.weightKg ? (imperial() ? kgToLb(p.weightKg) : p.weightKg).toFixed(1) : '';
@@ -317,7 +317,7 @@ function fillProfile() {
 }
 function readProfile() {
   const p = state.profile;
-  p.sex = $('pSex').value; p.age = +$('pAge').value || null; p.lifestyle = +$('pLife').value || 1.2;
+  p.sex = $('pSex').value; p.age = +$('pAge').value || null; p.lifestyle = +$('pLife').value || 1.2; p.liftExp = $('pLift').value;
   p.bodyFatPct = +$('pBF').value || null;
   if (imperial()) { const inch = (+$('pFt').value || 0) * 12 + (+$('pIn').value || 0); p.heightCm = inch ? inToCm(inch) : null; }
   else p.heightCm = +$('pCm').value || null;
@@ -603,13 +603,16 @@ function renderForecast() {
     <div class="stat"><b>${r0(wb.intake)}</b><span>avg eaten / day</span></div>
     <div class="stat"><b>${r0(wb.burn)}</b><span>avg burned / day (rest ${r0(wb.bmr)} + moving)</span></div>
     <div class="stat big"><b class="${bal > 0 ? 'pos' : 'neg'}">${bal > 0 ? '+' : '−'}${r0(Math.abs(bal))} kcal / day</b>
-      <span>${bal > 0 ? 'surplus → gaining' : 'deficit → losing'} · based on ${wb.n} logged day${wb.n > 1 ? 's' : ''} in the last 7${wb.watchDays ? `, ${wb.watchDays} with Watch data` : ''}${p.bodyFatPct ? '' : ' · body fat estimated'}</span></div>`;
+      <span>${bal > 0 ? 'surplus → gaining' : 'deficit → losing'} · based on ${wb.n} logged day${wb.n > 1 ? 's' : ''} in the last 7${wb.watchDays ? `, ${wb.watchDays} with Watch data` : ''}${p.bodyFatPct ? '' : ' · body fat estimated'}</span></div>
+    <div class="stat big"><b>${wb.liftPerWeek ? `💪 ${+wb.liftPerWeek.toFixed(1)}× / week` : '💪 No lifting'}</b>
+      <span>${wb.liftPerWeek ? `lifting (last 4 weeks) → about <strong>${fmtDW(proj[182].leanKg - proj[0].leanKg)}</strong> muscle in 6 months${wb.proteinKnown ? ` · protein ${r0(wb.protein)} g/day (aim ~${r0(2 * proj[0].leanKg)})` : ' · log protein to make this more exact'}`
+        : 'log strength workouts (lifting, gym) and the forecast adds the muscle you build — and keeps the muscle you’d otherwise lose'}</span></div>`;
   const rows = [0, 14, 30, 90, 182].map(d => {
     const s = proj[d]; const dw = s.weightKg - proj[0].weightKg;
     return `<tr><td>${d === 0 ? "Now" : d === 182 ? "6 months" : d + " days"}</td><td>${fmtW(s.weightKg)}</td><td>${d ? `<span class="${dw > 0 ? 'pos' : 'neg'}">${fmtDW(dw)}</span>` : ''}</td>
-      <td>${s.bfPct.toFixed(1)}%</td><td>${fmtW(s.fatKg)}</td></tr>`;
+      <td>${s.bfPct.toFixed(1)}%</td><td>${fmtW(s.fatKg)}</td><td>${fmtW(s.leanKg)}</td></tr>`;
   }).join('');
-  $('fcTable').innerHTML = `<thead><tr><th></th><th>Weight</th><th>Change</th><th>Body fat</th><th>Fat mass</th></tr></thead><tbody>${rows}</tbody>`;
+  $('fcTable').innerHTML = `<thead><tr><th></th><th>Weight</th><th>Change</th><th>Body fat</th><th>Fat mass</th><th>Lean mass</th></tr></thead><tbody>${rows}</tbody>`;
   renderForecastView();
 }
 

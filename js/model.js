@@ -64,33 +64,70 @@ export function weeklyBalance(state, today, windowDays = 7) {
     // No-Watch days: resting burn x lifestyle factor (covers daily moving + digesting) + workouts.
     const m = act.watch ? 1 : lifestyle;
     const c = act.watch ? 0.1 * food.kcal + act.kcal : act.kcal;
-    days.push({ date: d, intake: food.kcal, activity: act.kcal, watch: act.watch, m, c });
+    days.push({ date: d, intake: food.kcal, protein: food.p, activity: act.kcal, watch: act.watch, m, c });
   }
   if (!days.length) return null;
   const avg = k => days.reduce((s, d) => s + d[k], 0) / days.length;
   const r = { days, n: days.length, intake: avg('intake'), activity: avg('activity'), m: avg('m'), c: avg('c'),
     watchDays: days.filter(d => d.watch).length };
+  r.protein = avg('protein'); r.proteinKnown = days.some(d => d.protein > 0);
+  r.liftPerWeek = liftPerWeek(state, today);
   r.bmr = bmr(p);
   r.burn = r.m * r.bmr + r.c;
   r.balance = r.intake - r.burn;
   return r;
 }
 
+// ---- muscle ----
+// Lifting / strength workouts (manual names or Apple Watch types like "Traditional Strength Training").
+export const isStrength = type => /strength|weight|lift|gym|resist|crossfit|calisthen|bodybuild|power|bench|squat|deadlift|push.?up|pull.?up|leg day|upper body|lower body|chest|arms|back day/i.test(type || '');
+// Lifting days per week, averaged over the last 4 weeks (lifting is not every day, so 7 days is too short).
+export function liftPerWeek(state, today) {
+  const from = addDays(today, -27), days = new Set();
+  for (const w of state.workouts) if (w.date >= from && w.date <= today && isStrength(w.type)) days.add(w.date);
+  return days.size / 4;
+}
+// Muscle (lean mass) a person can build per month when everything is right: lifting 3+ times a week, enough protein,
+// enough food. Rough figures used by coaches (e.g. Alan Aragon's model): new lifters ~1-1.5% of body weight a month in the first
+// year, then about half, then much less. Kept on the careful side. Women gain about half as much in kg.
+export const LIFT_EXPERIENCE = { new: 0.9, some: 0.45, years: 0.2 };   // kg lean / month, male
+// How the forecast moves muscle: returns { train, protein, energy } factors 0..1 for the profile + weekly numbers.
+export function muscleFactors(profile, wb, leanKg) {
+  const train = Math.min(1, Math.pow((wb.liftPerWeek || 0) / 3, 0.7));
+  const protein = wb.proteinKnown ? Math.max(0.25, Math.min(1, wb.protein / (2.0 * leanKg))) : 0.6;   // target ~2 g per kg lean mass
+  return { train, protein };
+}
+
 // Day-by-day projection. Keeps eating/activity the same; resting burn follows the new weight.
+// Lifting changes WHERE the weight goes: it keeps muscle you would otherwise lose in a deficit and builds new muscle
+// (paid for by fat), so with lifting you can lose fat and gain muscle at the same time.
 export function forecast(profile, wb, maxDays = 90) {
   const bf0 = bodyFatOf(profile);
   let fm = profile.weightKg * bf0 / 100;
   let ffm = profile.weightKg - fm;
-  const out = [{ day: 0, weightKg: profile.weightKg, fatKg: fm, leanKg: ffm, bfPct: bf0 }];
+  const out = [{ day: 0, weightKg: profile.weightKg, fatKg: fm, leanKg: ffm, bfPct: bf0, muscleKg: 0 }];
+  const { train, protein } = muscleFactors(profile, wb, ffm);
+  const perDay = (LIFT_EXPERIENCE[profile.liftExp] ?? LIFT_EXPERIENCE.new) * (profile.sex === 'female' ? 0.5 : 1) / 30.44;
+  let built = 0;
   for (let day = 1; day <= maxDays; day++) {
     const w = fm + ffm;
     const burn = wb.m * bmr({ ...profile, weightKg: w }) + wb.c;
     const dW = (wb.intake - burn) / KCAL_PER_KG;
     const fatShare = Math.max(0, fm) / (Math.max(0, fm) + FORBES_C);
-    fm = Math.max(0.03 * w, fm + fatShare * dW);   // never below ~3% fat
-    ffm = ffm + (1 - fatShare) * dW;
+    let dL = (1 - fatShare) * dW, dF = fatShare * dW;
+    if (train > 0) {
+      if (dL < 0) { const keep = -dL * 0.6 * train * protein; dL += keep; dF -= keep; }   // lifting protects muscle in a deficit
+      const bal = wb.intake - burn, bfNow = 100 * fm / w;
+      let energy = bal >= 0 ? Math.min(1, 0.85 + 0.15 * bal / 300) : Math.max(0.25, 0.85 + 0.6 * bal / 1000);
+      if (bal < 0) energy = Math.min(1, energy + 0.15 * Math.max(0, Math.min(1, (bfNow - 20) / 15)));   // more fat to spare = easier to build while losing
+      const g = perDay * train * protein * energy * Math.exp(-day / 540);   // gains slow down over time
+      if (dL >= 0) { const add = Math.max(0, g - dL); dL += add; dF -= add; built += add; }   // in a surplus, part of the gain is lean anyway: don't count it twice
+      else { dL += g; dF -= g; built += g; }
+    }
+    fm = Math.max(0.03 * w, fm + dF);   // never below ~3% fat
+    ffm = ffm + dL;
     const nw = fm + ffm;
-    out.push({ day, weightKg: nw, fatKg: fm, leanKg: ffm, bfPct: 100 * fm / nw });
+    out.push({ day, weightKg: nw, fatKg: fm, leanKg: ffm, bfPct: 100 * fm / nw, muscleKg: built });
   }
   return out;
 }
