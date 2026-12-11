@@ -221,13 +221,97 @@ function renderFood() {
 }
 
 // ---------------- workouts ----------------
-$('workoutForm').onsubmit = e => {
-  e.preventDefault();
-  const type = $('wType').value.trim() || 'Workout', minutes = +$('wMin').value || 0, kcal = +$('wKcal').value || 0;
-  if (!minutes && !kcal) return;
-  state.workouts.push({ id: uid(), date: day, type, minutes, kcal, source: 'manual' }); persist();
-  $('wType').value = $('wMin').value = $('wKcal').value = ''; render();
+// Exercise directory (js/exercises.js): search the exercise you did, pick it, log sets × reps × weight
+// (lifts, no calories) or minutes (cardio/sports). Like the food search.
+const exMod = () => import('./exercises.js');
+const wUnit = () => (state.profile.units === 'metric' ? 'kg' : 'lb');
+const setsText = w => w.setList.map(x => x.wt ? `${x.reps}×${r0(x.wt)}` : `${x.reps}`).join(', ') + (w.setList.some(x => x.wt) ? ' ' + (w.unit || 'lb') : ' reps');
+function lastOf(name) {
+  for (let i = state.workouts.length - 1; i >= 0; i--) { const w = state.workouts[i]; if (w.type.toLowerCase() === name.toLowerCase() && w.source === 'manual') return w; }
+  return null;
+}
+function wClose() { $('wPanel').hidden = true; $('wResults').hidden = false; }
+function wSaved(text) { wClose(); $('wType').value = ''; $('wResults').innerHTML = ''; $('wHint').textContent = text; render(); }
+async function wOpen(ex) {
+  const { activeKcal } = await exMod();
+  const P = $('wPanel'), last = lastOf(ex.name);
+  $('wResults').hidden = true; P.hidden = false;
+  const head = `<div class="pname">${esc(ex.name)}</div><div class="pbrand">${esc(ex.group)}${last ? ` · last time (${esc(last.date)}): ${esc(last.setList ? setsText(last) : r0(last.minutes) + ' min')}` : ''}</div>`;
+  const btns = `<div class="row"><button type="button" class="primary" id="wAdd">Log it</button><button type="button" id="wBack">Back</button></div>`;
+  if (ex.kind === 'cardio') {
+    P.innerHTML = head + `<div class="setgrid cardio"><label>Minutes<input id="wMin" type="number" inputmode="numeric" value="${last ? r0(last.minutes) : ''}"></label>
+      <label>Calories<input id="wKcal" type="number" inputmode="numeric"></label></div>
+      <p class="hint">Calories are a guess from your weight — change them if your watch says different.</p>` + btns;
+    let typed = false;
+    const upd = () => { if (!typed && ex.met) $('wKcal').value = +$('wMin').value ? activeKcal(ex.met, state.profile.weightKg, +$('wMin').value) : ''; };
+    $('wMin').oninput = upd; $('wKcal').oninput = () => { typed = $('wKcal').value !== ''; }; upd();
+    $('wAdd').onclick = () => {
+      const minutes = +$('wMin').value || 0, kcal = +$('wKcal').value || 0;
+      if (!minutes) { $('wMin').focus(); return; }
+      state.workouts.push({ id: uid(), date: day, type: ex.name, kind: 'cardio', minutes, kcal, source: 'manual' }); persist();
+      wSaved(`Logged ${ex.name} · ${minutes} min.`);
+    };
+    $('wMin').focus();
+  } else {
+    const u = wUnit(), start = last && last.setList ? last.setList.map(x => ({ ...x })) : [{}, {}, {}];
+    P.innerHTML = head + `<div class="sets" id="wSets"></div><button type="button" class="link" id="wMore">+ Add set</button>` + btns;
+    const rows = () => [...document.querySelectorAll('#wSets .setrow:not(.head)')].map(r => ({ reps: +r.querySelector('.reps').value || 0, wt: +r.querySelector('.wt').value || 0 }));
+    const draw = list => {
+      $('wSets').innerHTML = `<div class="setrow head"><span>Set</span><span>Reps</span><span>${u}</span><span></span></div>` + list.map((x, i) =>
+        `<div class="setrow"><span>${i + 1}</span><input class="reps" type="number" inputmode="numeric" placeholder="10" value="${x.reps || ''}">
+        <input class="wt" type="number" inputmode="decimal" step="any" placeholder="${u}" value="${x.wt || ''}"><button type="button" class="del" data-rm="${i}" aria-label="Remove set">✕</button></div>`).join('');
+      document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const l = rows(); l.splice(+b.dataset.rm, 1); draw(l); });
+    };
+    draw(start);
+    $('wMore').onclick = () => { const l = rows(); l.push({ ...(l[l.length - 1] || {}) }); draw(l); };
+    $('wAdd').onclick = () => {
+      const setList = rows().filter(x => x.reps > 0);
+      if (!setList.length) { const r = document.querySelector('#wSets .reps'); if (r) r.focus(); return; }
+      const w = { id: uid(), date: day, type: ex.name, kind: 'lift', setList, unit: u, minutes: 0, kcal: 0, strength: true, source: 'manual' };
+      state.workouts.push(w); persist();
+      wSaved(`Logged ${ex.name} · ${setsText(w)}.`);
+    };
+    const first = document.querySelector('#wSets .reps'); if (first) first.focus();
+  }
+  $('wBack').onclick = wClose;
+}
+$('wType').oninput = async () => {
+  const q = $('wType').value.trim();
+  const { searchExercises, findExercise } = await exMod();
+  if (q !== $('wType').value.trim()) return;
+  wClose();
+  if (q.length < 2) { $('wResults').innerHTML = ''; return; }
+  const words = q.toLowerCase().split(/\s+/), mine = [], seen = new Set();
+  for (let i = state.workouts.length - 1; i >= 0 && mine.length < 4; i--) {
+    const w = state.workouts[i], k = w.type.toLowerCase();
+    if (w.source !== 'manual' || !w.kind || seen.has(k)) continue; seen.add(k);
+    if (words.every(x => k.includes(x))) mine.push(w);
+  }
+  const hits = searchExercises(q).filter(e => !seen.has(e.name.toLowerCase()) || !mine.some(m => m.type.toLowerCase() === e.name.toLowerCase()));
+  const custom = !findExercise(q) && !mine.some(m => m.type.toLowerCase() === q.toLowerCase());
+  let html = '';
+  if (mine.length) html += '<li class="head">Your exercises</li>' + mine.map((w, i) => `<li data-wmine="${i}"><div class="name">${esc(w.type)}<small>last: ${esc(w.setList ? setsText(w) : r0(w.minutes) + ' min')}</small></div></li>`).join('');
+  if (hits.length) {
+    let g = '';
+    for (const [i, e] of hits.entries()) {
+      if (e.group !== g) { g = e.group; html += `<li class="head">${esc(g)}</li>`; }
+      html += `<li data-wex="${i}"><div class="name">${esc(e.name)}</div></li>`;
+    }
+  } else if (!mine.length) html += '<li class="head">Nothing found — try one word, like “press” or “curl”.</li>';
+  if (custom) html += `<li class="head">Not in the list?</li><li data-wnew="lift"><div class="name">+ Add “${esc(q)}” as a lift<small>sets × reps × weight</small></div></li>
+    <li data-wnew="cardio"><div class="name">+ Add “${esc(q)}” as cardio / sport<small>minutes</small></div></li>`;
+  $('wResults').innerHTML = html;
+  document.querySelectorAll('[data-wex]').forEach(li => li.onclick = () => wOpen(hits[+li.dataset.wex]));
+  document.querySelectorAll('[data-wmine]').forEach(li => li.onclick = () => {
+    const w = mine[+li.dataset.wmine];
+    wOpen(findExercise(w.type) || { name: w.type, group: w.kind === 'lift' ? 'Your exercise' : 'Cardio & sports', kind: w.kind });
+  });
+  document.querySelectorAll('[data-wnew]').forEach(li => li.onclick = () => {
+    const name = q.charAt(0).toUpperCase() + q.slice(1);
+    wOpen({ name, group: 'Your exercise', kind: li.dataset.wnew });
+  });
 };
+$('workoutForm').onsubmit = e => { e.preventDefault(); const li = document.querySelector('#wResults [data-wex], #wResults [data-wmine]'); if (li) li.click(); };
 // Workout video: count reps on the device, then Claude names the exercise + form tips.
 $('videoFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -260,7 +344,7 @@ $('videoFile').onchange = async e => {
       ${res.note ? `<p class="hint">${esc(res.note)}</p>` : ''}
       <p class="hint">Tips are general coaching from a few frames, not medical advice.</p>
       <div class="row"><button type="button" class="primary" id="vLog">Log it</button><button type="button" id="vCancel">Cancel</button></div>`;
-    const kcalFor = () => Math.round((res.met || 3.5) * (state.profile.weightKg || 80) * ((+$('vMin').value || 0) / 60));
+    const kcalFor = () => Math.round(Math.max(0, (res.met || 3.5) - 1) * (state.profile.weightKg || 80) * ((+$('vMin').value || 0) / 60));
     $('vMin').oninput = () => { $('vKcal').textContent = kcalFor(); };
     $('vKcal').textContent = kcalFor();
     $('vCancel').onclick = () => { box.hidden = true; };
@@ -280,9 +364,9 @@ function renderMove() {
     <div><b>${r0(act.kcal)}</b><span>counted kcal</span></div>`;
   $('moveList').innerHTML = ws.length ? ws.map(w => `<li><div class="name">${esc(w.type)}${w.source === 'watch' ? '<span class="badge">Watch</span>' : ''}
     ${w.source === 'video' ? '<span class="badge">Video</span>' : ''}
-    <small>${w.reps ? `${w.sets > 1 ? w.sets + ' sets · ' : ''}${w.reps} reps · ` : ''}${r0(w.minutes)} min</small>
+    <small>${w.setList ? `${w.setList.length} sets · ${esc(setsText(w))}` : `${w.reps ? `${w.sets > 1 ? w.sets + ' sets · ' : ''}${w.reps} reps · ` : ''}${r0(w.minutes)} min`}</small>
     ${w.tips && w.tips.length ? `<details><summary class="wnote">Form tips</summary><ul class="tips">${w.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
-    </div><span class="kcal">${r0(w.kcal)}</span>
+    </div><span class="kcal">${w.setList ? '💪' : r0(w.kcal)}</span>
     <button class="del" data-del-w="${esc(w.id)}" aria-label="Delete">✕</button></li>`).join('')
     : '<li class="empty">No workouts this day.</li>';
   document.querySelectorAll('[data-del-w]').forEach(b => b.onclick = () => {

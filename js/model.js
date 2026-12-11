@@ -84,7 +84,7 @@ export const isStrength = type => /strength|weight|lift|gym|resist|crossfit|cali
 // Lifting days per week, averaged over the last 4 weeks (lifting is not every day, so 7 days is too short).
 export function liftPerWeek(state, today) {
   const from = addDays(today, -27), days = new Set();
-  for (const w of state.workouts) if (w.date >= from && w.date <= today && isStrength(w.type)) days.add(w.date);
+  for (const w of state.workouts) if (w.date >= from && w.date <= today && (w.strength || isStrength(w.type))) days.add(w.date);
   return days.size / 4;
 }
 // Muscle (lean mass) a person can build per month when everything is right: lifting 3+ times a week, enough protein,

@@ -62,17 +62,11 @@
         Only ~12 still frames are sent, not the video.</p>
     </div>
     <form class="card" id="workoutForm" autocomplete="off">
-      <label class="lbl">Add a workout (one the Watch did not record)</label>
-      <div class="grid3">
-        <input id="wType" list="wTypes" placeholder="Type (e.g. Lifting)">
-        <input id="wMin" type="number" inputmode="numeric" placeholder="Minutes">
-        <input id="wKcal" type="number" inputmode="numeric" placeholder="Calories">
-      </div>
-      <datalist id="wTypes">
-        <option>Strength Training</option><option>Running</option><option>Walking</option><option>Cycling</option>
-        <option>Basketball</option><option>HIIT</option><option>Swimming</option><option>Boxing</option><option>Dance</option>
-      </datalist>
-      <button class="primary wide">Add workout</button>
+      <label class="lbl" for="wType">Search an exercise you did</label>
+      <input id="wType" type="search" placeholder="chest press · squat · curls · treadmill" enterkeyhint="search">
+      <div class="hint" id="wHint">Type an exercise, like “chest press”, and pick the one you did.</div>
+      <ul class="results" id="wResults"></ul>
+      <div class="pick" id="wPanel" hidden></div>
     </form>
     <div class="card"><h2>Activity this day</h2><ul class="list" id="moveList"></ul>
       <p class="hint">“Watch” items came from an Apple Health import. If the day has Watch Active Energy, that number already includes Watch workouts, so they are not counted twice.</p>

@@ -1,7 +1,7 @@
 // Offline cache (works where the page is served over HTTPS or on localhost).
-const CACHE = 'bodyforecast-v10';
+const CACHE = 'bodyforecast-v11';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/model.js', 'js/store.js', 'js/health.js', 'js/body3d.js',
-  'js/sample.js', 'js/foodsearch.js', 'js/photo.js', 'js/video.js', 'js/bodyphoto.js', 'js/bodyvideo.js', 'vendor/makehuman/body.json', 'vendor/makehuman/body.bin', 'vendor/zxing.min.js', 'vendor/three.module.js', 'vendor/three.core.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'js/sample.js', 'js/foodsearch.js', 'js/photo.js', 'js/video.js', 'js/bodyphoto.js', 'js/bodyvideo.js', 'js/exercises.js', 'vendor/makehuman/body.json', 'vendor/makehuman/body.bin', 'vendor/zxing.min.js', 'vendor/three.module.js', 'vendor/three.core.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 // Network first (so edits show up), cache as fallback when offline.

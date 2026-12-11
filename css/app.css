@@ -132,3 +132,10 @@ code { background: #0d1220; padding: 1px 5px; border-radius: 5px; font-size: 13p
 .bp-fig .bp-x { position: absolute; bottom: 8px; right: 8px; padding: 5px 10px; font-size: 13px; background: #000a; }
 .bv-wrap { display: grid; gap: 6px; }
 .bv-ctl { justify-content: center; gap: 8px; }
+.sets { margin-top: 10px; }
+.setrow { display: grid; grid-template-columns: 34px 1fr 1fr 34px; gap: 8px; align-items: center; margin-bottom: 6px; }
+.setrow.head { color: var(--mute); font-size: 12px; text-transform: uppercase; margin-bottom: 4px; }
+.setrow > span:first-child { text-align: center; color: var(--mute); }
+.setgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; } .setgrid label { font-size: 13px; color: var(--mute); }
+button.link { background: none; border: 0; color: var(--acc); padding: 6px 0; font-weight: 600; cursor: pointer; }
+.setrow .del { background: none; border: 0; color: var(--mute); font-size: 16px; padding: 4px; }
