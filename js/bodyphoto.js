@@ -128,12 +128,12 @@ function buildParts(A, R) {
     rows.set(y, { c: cOf(t), a: knotAt(t, 'a'), b: knotAt(t, 'b'), ga: knotAt(t, 'ga'), gb: knotAt(t, 'gb'), fa: lerp(1, fa, fade), fb: lerp(1, fb, fade) });
   }
 
-  // face (front only): cheeks and jaw follow the body a little
+  // face (front only): cheeks and jaw follow the 3D face (R.face = cheek-width change; doubled because that
+  // average includes the back of the head, which hardly changes)
   let face = null;
   if (!side && lm[0].v > 0.6 && lm[7].v > 0.5 && lm[8].v > 0.5) {
-    const meanX = R.bands.reduce((s, b) => s + b.x, 0) / R.bands.length;
     const eyeY = (lm[2].y + lm[5].y) / 2, mouthY = (lm[9].y + lm[10].y) / 2;
-    face = { c: lm[0].x, hw: Math.abs(lm[7].x - lm[8].x) / 2, y0: eyeY, y1: mouthY + 1.1 * (mouthY - eyeY), f: 1 + 0.4 * (meanX - 1) };
+    face = { c: lm[0].x, hw: Math.abs(lm[7].x - lm[8].x) / 2, y0: eyeY, y1: mouthY + 1.1 * (mouthY - eyeY), f: Math.max(0.85, Math.min(1.15, 1 + 2 * ((R.face ?? 1) - 1))) };
   }
   return { rows, limbs, face, torsoLen };
 }

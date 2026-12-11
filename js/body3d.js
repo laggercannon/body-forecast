@@ -48,7 +48,38 @@ export function sliders({ heightCm, weightKg, bfPct, sex }) {
 // MakeHuman's own blend: each slider mixes its min / average / max shapes.
 const mix3 = v => v < 0.5 ? { min: 1 - 2 * v, average: 2 * v, max: 0 } : { min: 0, average: 2 - 2 * v, max: 2 * v - 1 };   // past 1 it carries on the same way
 
-function morph(D, sl) {
+// Face and neck follow body FAT. MakeHuman's weight shapes barely change the face, and its "muscle" shape widens
+// the jaw and neck (a face would look fuller after losing fat while lifting). So the head gets average muscle,
+// and face fat is added here, where people put it on and lose it first: cheeks and jowls, under the chin
+// (double chin) and the neck. Amount follows the fat slider (0.5 = average fat; more fat = fuller, less = leaner).
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const gauss = (x, m, s) => Math.exp(-0.5 * ((x - m) / s) ** 2);
+let faceCache = null;
+function getFaceField(D) {
+  if (faceCache && faceCache.D === D) return faceCache;
+  const P = D.positions, jy = (name, k = 1) => { const l = D.meta.joints[name]; let v = 0; for (const i of l) v += P[i * 3 + k]; return v / l.length; };
+  const neck = jy('neck01'), H = jy('head_tail') - neck;   // model units (dm); u = 0 at the neck joint, 1 at the top of the head
+  const n = D.n, mask = new Float32Array(n), dir = new Float32Array(n * 3);
+  const s = H / 2.514;   // the numbers below were measured on the base head (H = 2.514)
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], u = (y - neck) / H, ax = Math.abs(x) / s, zz = z / s;
+    mask[i] = sstep(-0.35, -0.05, u);                                          // head + neck get average muscle
+    let dx = 0, dy = 0, dz = 0;
+    // cheeks + jowls: sides of the lower face, pushed out (and a little forward)
+    const wc = gauss(u, 0.25, 0.11) * sstep(0.2, 0.5, ax) * sstep(0.2, 0.9, zz);
+    dx += Math.sign(x) * 0.11 * wc; dz += 0.04 * wc;
+    // under the chin: fills the angle between chin and neck (double chin)
+    const wsm = gauss(u, 0.06, 0.05) * sstep(0.35, 0.75, zz) * (1 - sstep(0.3, 0.6, ax));
+    dz += 0.17 * wsm; dy -= 0.05 * wsm;
+    // neck: a bit thicker all round
+    const wn = gauss(u, -0.02, 0.09) * (1 - sstep(0.6, 1.0, ax));
+    const rx = x / s, rz = zz - 0.2, rl = Math.hypot(rx, rz) || 1;
+    dx += 0.07 * wn * rx / rl; dz += 0.07 * wn * rz / rl;
+    dir[i * 3] = dx * s; dir[i * 3 + 1] = dy * s; dir[i * 3 + 2] = dz * s;
+  }
+  faceCache = { D, mask, dir }; return faceCache;
+}
+function morphRaw(D, sl) {
   const out = Float32Array.from(D.positions);
   const add = (name, w) => {
     const t = D.targets[name]; if (!t || !w) return;
@@ -60,12 +91,23 @@ function morph(D, sl) {
   for (const m in wm) for (const w in ww) add(`universal-${sl.sex}-young-${m}muscle-${w}weight`, wm[m] * ww[w]);
   return out;
 }
+function morph(D, sl) {
+  const out = morphRaw(D, sl);
+  if (sl.oldFace) return out;
+  const head = morphRaw(D, { ...sl, muscle: 0.5 }), F = getFaceField(D);
+  const fat = sl.weight - 0.5, A = fat > 0 ? fat : 0.6 * fat;   // leaner than average: a little hollower, not as much
+  for (let i = 0; i < D.n; i++) {
+    const w = F.mask[i]; if (!w) continue;
+    for (let k = 0; k < 3; k++) out[i * 3 + k] += (head[i * 3 + k] - out[i * 3 + k]) * w + F.dir[i * 3 + k] * A;
+  }
+  return out;
+}
 
 // --- how much each part of the body gets wider / narrower between two body states ---------------
 // Used to reshape real photos. Torso: width (x) and front/back depth (z) in bands from the hips (t=0)
 // to the shoulders (t=1). Limbs: average thickness. Face: cheek width.
 function measure(D, metrics) {
-  const sl = sliders(metrics), p = morph(D, sl);
+  const sl = { ...sliders(metrics), oldFace: metrics.oldFace }, p = morph(D, sl);
   const J = {};
   for (const [name, list] of Object.entries(D.meta.joints)) {
     const v = [0, 0, 0]; for (const i of list) for (let k = 0; k < 3; k++) v[k] += p[i * 3 + k];
@@ -117,7 +159,7 @@ export async function shapeRatios(metricsNow, metricsFuture) {
 
 // --- build one figure: returns a Group (scaled to real height, feet on the floor) ----------------
 export function buildBodyFrom(D, metrics, material, clothes = null) {
-  const sl = sliders(metrics);
+  const sl = { ...sliders(metrics), oldFace: metrics.oldFace };
   const p = morph(D, sl);
   // size: only vertices that are part of the skin (not the joint helpers)
   let minY = Infinity, maxY = -Infinity, sx = 0, sz = 0;
