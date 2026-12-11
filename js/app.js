@@ -1,0 +1,535 @@
+import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf, parseFoodLine,
+  kgToLb, lbToKg, cmToIn, inToCm } from './model.js';
+import { load, save, uid, emptyState, mergeHealth } from './store.js';
+import { importHealthExport, parseShortcutText } from './health.js';
+import { sampleState } from './sample.js';
+
+let state = load();
+const $ = id => document.getElementById(id);
+const today = () => ymd(new Date());
+let day = today();
+let tab = state.profile.weightKg ? 'food' : 'profile';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const r0 = n => Math.round(n).toLocaleString();
+const imperial = () => state.profile.units !== 'metric';
+const fmtW = kg => imperial() ? `${kgToLb(kg).toFixed(1)} lb` : `${kg.toFixed(1)} kg`;
+const fmtDW = kg => (kg >= 0 ? '+' : '−') + (imperial() ? `${Math.abs(kgToLb(kg)).toFixed(1)} lb` : `${Math.abs(kg).toFixed(1)} kg`);
+function persist() { save(state); }
+
+// ---------------- tabs + day ----------------
+function showTab(t) {
+  tab = t;
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + t));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('daynav').style.visibility = (t === 'food' || t === 'move') ? 'visible' : 'hidden';
+  render();
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$('day').value = day;
+$('day').onchange = e => { day = e.target.value || today(); render(); };
+$('prevDay').onclick = () => { day = addDays(day, -1); $('day').value = day; render(); };
+$('nextDay').onclick = () => { day = addDays(day, 1); $('day').value = day; render(); };
+
+// ---------------- food ----------------
+// One box: a line with calories ("burrito 900 40p") is logged as typed; words only ("body armor zero") search.
+const HINT = 'Type a brand or food to search. Add a number to log it your own way: “2 eggs 140 12p 1c 10f”.';
+let searchTimer = null, searchCtl = null, results = [];
+const fmtKcal = k => k == null ? '—' : r0(k);
+function addFood(entry) {
+  state.foods.push({ id: uid(), date: day, ...entry }); persist();
+  $('quickLine').value = ''; clearSearch(); $('quickPreview').textContent = `Added ${entry.name} (${r0(entry.kcal)} kcal).`;
+  render();
+}
+function clearSearch() {
+  clearTimeout(searchTimer); if (searchCtl) searchCtl.abort();
+  $('searchResults').innerHTML = ''; $('pickPanel').hidden = true; results = [];
+}
+function localMatches(q) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return recentFoods(100).filter(f => words.every(w => f.name.toLowerCase().includes(w))).slice(0, 5);
+}
+function showResults(q, online, status) {
+  const mine = localMatches(q);
+  let html = '';
+  if (mine.length) html += '<li class="head">Your foods</li>' + mine.map((f, i) => `<li data-mine="${i}"><div class="name">${esc(f.name)}<small>${r0(f.p)}p · ${r0(f.c)}c · ${r0(f.f)}f</small></div><span class="kcal">${r0(f.kcal)}<small>kcal</small></span></li>`).join('');
+  if (status) html += `<li class="head">${status}</li>`;
+  else if (online) {
+    html += '<li class="head">Food database</li>' + (online.length ? online.slice(0, 15).map((it, i) => {
+      const s = it.serving; const unit = it.per100 ? it.per100.unit : 'g';
+      return `<li data-hit="${i}"><div class="name">${esc(it.name)}<small>${esc([it.brand, it.size].filter(Boolean).join(' · '))}</small></div>
+        <span class="kcal">${s ? fmtKcal(s.kcal) : fmtKcal(it.per100.kcal)}<small>${s ? 'per ' + esc(s.label) : 'per 100 ' + unit}</small></span></li>`;
+    }).join('') : '<li class="head">Nothing found — try fewer words, or type it with calories.</li>')
+      + (online.partial ? '<li class="head">Food database is busy, so some results may be missing — press Search again in a minute.</li>' : '');
+  }
+  $('searchResults').innerHTML = html;
+  $('offCredit').hidden = !online;
+  document.querySelectorAll('[data-mine]').forEach(li => li.onclick = () => { const f = mine[+li.dataset.mine]; addFood({ name: f.name, kcal: f.kcal, p: f.p, c: f.c, f: f.f }); });
+  document.querySelectorAll('[data-hit]').forEach(li => li.onclick = () => openPick(online[+li.dataset.hit]));
+}
+async function runSearch(q) {
+  if (searchCtl) searchCtl.abort();
+  searchCtl = new AbortController();
+  showResults(q, null, '<span class="spin"></span> Searching…');
+  try {
+    const { searchFoods } = await import('./foodsearch.js');
+    results = await searchFoods(q, { signal: searchCtl.signal });
+    if ($('quickLine').value.trim() === q) showResults(q, results);
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    showResults(q, null, navigator.onLine === false ? 'No internet — type it with calories instead.' : 'Food search is busy — wait a minute and press Search again.');
+  }
+}
+async function openPick(it) {
+  const { portion } = await import('./foodsearch.js');
+  const units = [];
+  if (it.serving) units.push(['serving', `serving (${it.serving.label})`]);
+  if (it.per100) units.push([it.per100.unit, it.per100.unit === 'ml' ? 'ml' : 'grams']);
+  const fullName = it.brand && !it.name.toLowerCase().includes(it.brand.toLowerCase()) ? `${it.brand} ${it.name}` : it.name;
+  const P = $('pickPanel'); P.hidden = false;
+  P.innerHTML = `<div class="pname">${esc(it.name)}</div><div class="pbrand">${esc([it.brand, it.size].filter(Boolean).join(' · '))}</div>
+    <div class="amt"><input id="pAmt" type="number" inputmode="decimal" step="any" min="0" value="${units[0][0] === 'serving' ? 1 : 100}">
+    <select id="pUnit">${units.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></div>
+    <div class="macros" id="pMac"></div>
+    <div class="row"><button type="button" class="primary" id="pAdd">Add</button><button type="button" id="pCancel">Back</button></div>`;
+  const upd = () => {
+    const u = $('pUnit').value, a = +$('pAmt').value || 0;
+    const v = portion(it, a, u === 'serving' ? 'serving' : 'g');
+    $('pMac').innerHTML = `<b>${r0(v.kcal)}</b> kcal · ${v.p}p · ${v.c}c · ${v.f}f`; return { v, a, u };
+  };
+  $('pUnit').onchange = () => { $('pAmt').value = $('pUnit').value === 'serving' ? 1 : 100; upd(); };
+  $('pAmt').oninput = upd; upd();
+  $('pCancel').onclick = () => { P.hidden = true; $('searchResults').hidden = false; };
+  $('pAdd').onclick = () => {
+    const { v, a, u } = upd();
+    const amount = u === 'serving' ? (a === 1 ? '' : ` ×${a}`) : ` ${a} ${u}`;
+    addFood({ name: fullName + amount, ...v });
+  };
+  $('searchResults').hidden = true;
+  $('pAmt').focus(); $('pAmt').select();
+}
+$('quickLine').oninput = e => {
+  const q = e.target.value.trim();
+  const f = parseFoodLine(q);
+  clearTimeout(searchTimer); $('pickPanel').hidden = true; $('searchResults').hidden = false;
+  $('quickBtn').textContent = f ? 'Add' : 'Search';
+  if (f) { $('quickPreview').textContent = `→ ${f.name}: ${f.kcal} kcal · ${f.p}p ${f.c}c ${f.f}f   (press Enter to add)`; $('searchResults').innerHTML = ''; return; }
+  $('quickPreview').textContent = q ? '' : HINT;
+  if (q.length < 2) { $('searchResults').innerHTML = ''; return; }
+  showResults(q, null, q.length >= 3 ? '<span class="spin"></span> Searching…' : '');
+  if (q.length >= 3) searchTimer = setTimeout(() => runSearch(q), 900);   // wait for a pause in typing
+};
+$('quickFood').onsubmit = e => {
+  e.preventDefault();
+  const q = $('quickLine').value.trim(); if (!q) return;
+  const f = parseFoodLine(q);
+  if (f) { addFood(f); $('quickLine').focus(); return; }
+  clearTimeout(searchTimer); runSearch(q);
+};
+// ---- photo logging: barcode (free) and plate photo (Claude, user's own key) ----
+const photoMod = () => import('./photo.js');
+$('barcodeFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  clearSearch(); $('plateBox').hidden = true;
+  msg('photoMsg', 'Reading the barcode…');
+  try {
+    const P = await photoMod(); const img = await P.loadImage(f);
+    const code = await P.readBarcode(img);
+    if (!code) { msg('photoMsg', 'No barcode found. Get closer so the barcode fills the photo, keep it flat and sharp, and try again.', true); return; }
+    msg('photoMsg', `Barcode ${code} — looking it up…`);
+    const it = await P.lookupBarcode(code);
+    if (!it) { msg('photoMsg', `Barcode ${code} isn't in the food database yet. Search the name instead, or type it with calories.`, true); return; }
+    msg('photoMsg', `Found it (barcode ${code}). Pick how much and press Add.`);
+    openPick(it);
+  } catch (err) { msg('photoMsg', err.message, true); }
+};
+$('plateFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  clearSearch();
+  const P = await photoMod(); const ai = P.aiSettings();
+  if (!ai.key) { msg('photoMsg', 'To use food photos, add your Claude API key in Profile → Photo AI (barcode scans work without it).', true); return; }
+  const box = $('plateBox'); box.hidden = false;
+  const url = URL.createObjectURL(f);
+  box.innerHTML = `<img src="${url}" alt="Your food photo"><p class="hint"><span class="spin"></span> Claude is looking at your food…</p>`;
+  $('photoMsg').textContent = '';
+  try {
+    const img = await P.loadImage(f);
+    const res = await P.analyzePlate(img, { key: ai.key, model: ai.model || P.AI_MODELS[0][0] });
+    if (!res.items.length) { box.innerHTML = `<img src="${url}" alt=""><p class="hint">${esc(res.note || 'No food found in this photo.')}</p>`; return; }
+    const items = res.items.map(i => ({ ...i, kcal0: i.kcal }));
+    box.innerHTML = `<img src="${url}" alt="Your food photo">
+      <ul class="list">${items.map((it, k) => `<li><input type="checkbox" checked data-pk="${k}" style="width:auto">
+        <div class="name">${esc(it.name)}<span class="conf ${it.confidence === 'low' ? 'low' : ''}">${esc(it.confidence)}</span>
+        <small>${esc(it.portion)} · ${r0(it.protein_g)}p ${r0(it.carbs_g)}c ${r0(it.fat_g)}f</small></div>
+        <input type="number" inputmode="numeric" value="${Math.round(it.kcal)}" data-pkcal="${k}" aria-label="Calories"></li>`).join('')}</ul>
+      ${res.note ? `<p class="hint">${esc(res.note)}</p>` : ''}
+      <p class="hint">AI estimate from a photo — fix the calories if you know better (protein/carbs/fat follow).</p>
+      <div class="row"><button type="button" class="primary" id="plateAdd">Add checked</button><button type="button" id="plateCancel">Cancel</button></div>`;
+    box.querySelectorAll('[data-pkcal]').forEach(inp => inp.oninput = () => { items[+inp.dataset.pkcal].kcal = +inp.value || 0; });
+    $('plateCancel').onclick = () => { box.hidden = true; URL.revokeObjectURL(url); };
+    $('plateAdd').onclick = () => {
+      let n = 0;
+      box.querySelectorAll('[data-pk]').forEach(cb => {
+        if (!cb.checked) return; const it = items[+cb.dataset.pk]; const k = it.kcal0 ? it.kcal / it.kcal0 : 1;
+        state.foods.push({ id: uid(), date: day, name: `${it.name} (${it.portion})`, kcal: Math.round(it.kcal),
+          p: Math.round(it.protein_g * k), c: Math.round(it.carbs_g * k), f: Math.round(it.fat_g * k), src: 'photo' }); n++;
+      });
+      persist(); box.hidden = true; URL.revokeObjectURL(url); msg('photoMsg', `Added ${n} item${n === 1 ? '' : 's'} from your photo.`); render();
+    };
+  } catch (err) { box.hidden = true; msg('photoMsg', err.message, true); }
+};
+// Photo AI settings (Profile). The key is kept in its own storage slot, never in backups.
+async function fillAi() {
+  const P = await photoMod(); const ai = P.aiSettings();
+  $('aiModel').innerHTML = P.AI_MODELS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+  $('aiModel').value = ai.model || P.AI_MODELS[0][0];
+  $('aiKey').value = ''; $('aiKey').placeholder = ai.key ? 'Key saved on this device (type to replace)' : 'sk-ant-…';
+}
+$('aiForm').onsubmit = async e => {
+  e.preventDefault(); const P = await photoMod(); const ai = P.aiSettings();
+  const k = $('aiKey').value.trim();
+  if (k) ai.key = k; ai.model = $('aiModel').value; P.saveAiSettings(ai); fillAi();
+  msg('aiMsg', ai.key ? 'Saved on this device.' : 'Model saved. Paste a key to use food photos.', !ai.key);
+};
+$('aiRemove').onclick = async () => { const P = await photoMod(); const ai = P.aiSettings(); delete ai.key; P.saveAiSettings(ai); fillAi(); msg('aiMsg', 'Key removed from this device.'); };
+
+function recentFoods(limit = 10) {
+  const seen = new Map();
+  for (const f of [...state.foods].reverse()) {
+    const k = f.name.toLowerCase();
+    if (!seen.has(k)) seen.set(k, { ...f, n: 0 });
+    seen.get(k).n++;
+  }
+  return [...seen.values()].sort((a, b) => b.n - a.n).slice(0, limit);
+}
+function renderFood() {
+  const t = dayFood(state, day);
+  $('foodTotals').innerHTML = `<div><b>${r0(t.kcal)}</b><span>kcal</span></div><div><b>${r0(t.p)}</b><span>protein g</span></div>
+    <div><b>${r0(t.c)}</b><span>carbs g</span></div><div><b>${r0(t.f)}</b><span>fat g</span></div>`;
+  const items = state.foods.filter(f => f.date === day);
+  $('foodList').innerHTML = items.length ? items.map(f => `<li><div class="name">${esc(f.name)}<small>${r0(f.p)}p · ${r0(f.c)}c · ${r0(f.f)}f</small></div>
+    <span class="kcal">${r0(f.kcal)}</span><button class="del" data-del-food="${f.id}" aria-label="Delete">✕</button></li>`).join('')
+    : '<li class="empty">Nothing yet. Type above and press Enter.</li>';
+  $('recentFoods').innerHTML = recentFoods().map((f, i) => `<button type="button" data-recent="${i}">+ ${esc(f.name)} · ${r0(f.kcal)}</button>`).join('');
+  const rec = recentFoods();
+  document.querySelectorAll('[data-recent]').forEach(b => b.onclick = () => {
+    const f = rec[+b.dataset.recent];
+    state.foods.push({ id: uid(), date: day, name: f.name, kcal: f.kcal, p: f.p, c: f.c, f: f.f }); persist(); render();
+  });
+  document.querySelectorAll('[data-del-food]').forEach(b => b.onclick = () => {
+    state.foods = state.foods.filter(f => f.id !== b.dataset.delFood); persist(); render();
+  });
+}
+
+// ---------------- workouts ----------------
+$('workoutForm').onsubmit = e => {
+  e.preventDefault();
+  const type = $('wType').value.trim() || 'Workout', minutes = +$('wMin').value || 0, kcal = +$('wKcal').value || 0;
+  if (!minutes && !kcal) return;
+  state.workouts.push({ id: uid(), date: day, type, minutes, kcal, source: 'manual' }); persist();
+  $('wType').value = $('wMin').value = $('wKcal').value = ''; render();
+};
+// Workout video: count reps on the device, then Claude names the exercise + form tips.
+$('videoFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const V = await import('./video.js'); const P = await photoMod();
+  const box = $('vidBox'); box.hidden = true;
+  if (!P.aiSettings().key) { msg('vidMsg', 'Add your Claude API key in Profile → Photo AI first (the same key works for videos).', true); return; }
+  const bar = $('vidProg'); bar.hidden = false; const fill = bar.firstElementChild; fill.style.width = '0%';
+  msg('vidMsg', 'Watching the video and counting reps…');
+  try {
+    const fr = await V.extractFrames(f, p => (fill.style.width = (p * 100).toFixed(0) + '%'));
+    const counted = V.countReps(fr.series, fr.duration);
+    msg('vidMsg', `Counted about ${counted.reps} reps. Claude is checking the exercise and your form…`);
+    const res = await V.analyzeWorkout(fr, { localReps: counted.reps, duration: fr.duration, weightKg: state.profile.weightKg });
+    bar.hidden = true;
+    if (!res.is_exercise) { msg('vidMsg', res.note || 'Claude didn’t see a workout in this video.', true); return; }
+    $('vidMsg').textContent = '';
+    box.hidden = false;
+    const thumb = fr.keys[Math.floor(fr.keys.length / 2)].jpeg;
+    box.innerHTML = `<img src="data:image/jpeg;base64,${thumb}" alt="Frame from your video">
+      <div class="pname" style="margin-top:10px">${esc(res.exercise)} <span class="conf ${res.confidence === 'low' ? 'low' : ''}">${esc(res.confidence)}</span></div>
+      <div class="vid-grid">
+        <label>Reps<input id="vReps" type="number" inputmode="numeric" value="${res.reps}"></label>
+        <label>Sets<input id="vSets" type="number" inputmode="numeric" value="${Math.max(1, res.sets || 1)}"></label>
+        <label>Minutes<input id="vMin" type="number" inputmode="decimal" value="${res.minutes}"></label>
+      </div>
+      <p class="hint">≈ <b id="vKcal"></b> kcal (change minutes to cover your whole workout, not just the clip).
+        Phone counted ${counted.reps} reps${res.reps !== counted.reps ? `; Claude says ${res.reps}` : ''}.</p>
+      ${res.form_good.length ? `<ul class="tips good">${res.form_good.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      <ul class="tips">${res.form_tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+      ${res.note ? `<p class="hint">${esc(res.note)}</p>` : ''}
+      <p class="hint">Tips are general coaching from a few frames, not medical advice.</p>
+      <div class="row"><button type="button" class="primary" id="vLog">Log it</button><button type="button" id="vCancel">Cancel</button></div>`;
+    const kcalFor = () => Math.round((res.met || 3.5) * (state.profile.weightKg || 80) * ((+$('vMin').value || 0) / 60));
+    $('vMin').oninput = () => { $('vKcal').textContent = kcalFor(); };
+    $('vKcal').textContent = kcalFor();
+    $('vCancel').onclick = () => { box.hidden = true; };
+    $('vLog').onclick = () => {
+      state.workouts.push({ id: uid(), date: day, type: res.exercise, minutes: +$('vMin').value || 0, kcal: kcalFor(),
+        reps: +$('vReps').value || 0, sets: +$('vSets').value || 1, tips: res.form_tips, source: 'video' });
+      persist(); box.hidden = true; msg('vidMsg', `Logged ${res.exercise}.`); render();
+    };
+  } catch (err) { bar.hidden = true; msg('vidMsg', err.message, true); }
+};
+function renderMove() {
+  const act = dayActivity(state, day);
+  const active = state.activeDays[day];
+  const ws = state.workouts.filter(w => w.date === day);
+  $('moveTotals').innerHTML = `<div><b>${active != null ? r0(active) : '—'}</b><span>Watch active kcal</span></div>
+    <div><b>${ws.length}</b><span>workouts</span></div><div><b>${r0(ws.reduce((s, w) => s + (+w.minutes || 0), 0))}</b><span>minutes</span></div>
+    <div><b>${r0(act.kcal)}</b><span>counted kcal</span></div>`;
+  $('moveList').innerHTML = ws.length ? ws.map(w => `<li><div class="name">${esc(w.type)}${w.source === 'watch' ? '<span class="badge">Watch</span>' : ''}
+    ${w.source === 'video' ? '<span class="badge">Video</span>' : ''}
+    <small>${w.reps ? `${w.sets > 1 ? w.sets + ' sets · ' : ''}${w.reps} reps · ` : ''}${r0(w.minutes)} min</small>
+    ${w.tips && w.tips.length ? `<details><summary class="wnote">Form tips</summary><ul class="tips">${w.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
+    </div><span class="kcal">${r0(w.kcal)}</span>
+    <button class="del" data-del-w="${esc(w.id)}" aria-label="Delete">✕</button></li>`).join('')
+    : '<li class="empty">No workouts this day.</li>';
+  document.querySelectorAll('[data-del-w]').forEach(b => b.onclick = () => {
+    state.workouts = state.workouts.filter(w => w.id !== b.dataset.delW); persist(); render();
+  });
+}
+
+// ---------------- profile ----------------
+function setUnits(u) {
+  state.profile.units = u; persist();
+  document.body.classList.toggle('imperial', u !== 'metric'); document.body.classList.toggle('metric', u === 'metric');
+  document.querySelectorAll('[data-units]').forEach(b => b.classList.toggle('on', b.dataset.units === u));
+  fillProfile();
+}
+document.querySelectorAll('[data-units]').forEach(b => b.onclick = () => { readProfile(); setUnits(b.dataset.units); });
+function fillProfile() {
+  const p = state.profile;
+  $('pSex').value = p.sex; $('pAge').value = p.age ?? ''; $('pLife').value = String(p.lifestyle || 1.2);
+  $('pBF').value = p.bodyFatPct ?? '';
+  if (p.heightCm) { const inch = cmToIn(p.heightCm); $('pFt').value = Math.floor(inch / 12); $('pIn').value = Math.round((inch % 12) * 10) / 10; $('pCm').value = Math.round(p.heightCm); }
+  $('pW').value = p.weightKg ? (imperial() ? kgToLb(p.weightKg) : p.weightKg).toFixed(1) : '';
+  document.querySelectorAll('.wu').forEach(e => e.textContent = imperial() ? 'lb' : 'kg');
+  const L = state.health.latest || {}; const bits = [];
+  if (L.mass) bits.push(`weight ${fmtW(L.mass.kg)} (${L.mass.date})`);
+  if (L.fat) bits.push(`body fat ${L.fat.pct.toFixed(1)}% (${L.fat.date})`);
+  if (L.height) bits.push(`height ${Math.round(L.height.cm)} cm`);
+  $('healthLatest').innerHTML = bits.length ? `Apple Health has: ${bits.join(', ')}. <button type="button" id="useHealth">Use these</button>` : '';
+  if (bits.length) $('useHealth').onclick = () => {
+    if (L.mass) p.weightKg = L.mass.kg; if (L.fat) p.bodyFatPct = +L.fat.pct.toFixed(1); if (L.height) p.heightCm = L.height.cm;
+    persist(); fillProfile(); $('profileMsg').textContent = 'Updated from Apple Health.'; $('profileMsg').className = 'result ok';
+  };
+}
+function readProfile() {
+  const p = state.profile;
+  p.sex = $('pSex').value; p.age = +$('pAge').value || null; p.lifestyle = +$('pLife').value || 1.2;
+  p.bodyFatPct = +$('pBF').value || null;
+  if (imperial()) { const inch = (+$('pFt').value || 0) * 12 + (+$('pIn').value || 0); p.heightCm = inch ? inToCm(inch) : null; }
+  else p.heightCm = +$('pCm').value || null;
+  const w = +$('pW').value; p.weightKg = w ? (imperial() ? lbToKg(w) : w) : null;
+}
+$('profileForm').onsubmit = e => {
+  e.preventDefault(); readProfile(); persist();
+  const p = state.profile; const ok = p.weightKg && p.heightCm && p.age;
+  $('profileMsg').textContent = ok ? `Saved. Body fat used: ${bodyFatOf(p).toFixed(1)}%${p.bodyFatPct ? '' : ' (estimated from BMI)'}.` : 'Saved — fill in age, height and weight for the forecast.';
+  $('profileMsg').className = 'result ' + (ok ? 'ok' : 'err');
+};
+$('backupBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `body-forecast-backup-${today()}.json`; a.click();
+};
+$('restoreFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const s = JSON.parse(await f.text()); if (!s.profile) throw 0; state = { ...emptyState(), ...s }; persist(); setUnits(state.profile.units); msg('dataMsg', 'Backup loaded.'); }
+  catch { msg('dataMsg', 'That file is not a Body Forecast backup.', true); }
+  e.target.value = '';
+};
+$('sampleBtn').onclick = () => {
+  if ((state.foods.length || state.workouts.length) && !confirm('Replace your data with demo data?')) return;
+  state = sampleState(today()); persist(); setUnits(state.profile.units); msg('dataMsg', 'Demo data loaded — open Forecast.');
+};
+$('clearBtn').onclick = () => {
+  if (!confirm('Erase all food, workouts, imports and profile on this device?')) return;
+  state = emptyState(); persist(); setUnits(state.profile.units); msg('dataMsg', 'Erased.');
+};
+function msg(id, text, err) { $(id).textContent = text; $(id).className = 'result ' + (err ? 'err' : 'ok'); }
+
+// ---------------- import ----------------
+function summary(res) {
+  const days = Object.keys(res.activeDays).sort();
+  const parts = [];
+  if (days.length) parts.push(`${days.length} days of Active Energy (${days[0]} → ${days[days.length - 1]})`);
+  if (res.workouts.length) parts.push(`${res.workouts.length} workouts`);
+  const L = res.latest || {};
+  if (L.mass) parts.push(`latest weight ${fmtW(L.mass.kg)}`);
+  if (L.fat) parts.push(`body fat ${L.fat.pct.toFixed(1)}%`);
+  return parts.length ? 'Imported ' + parts.join(', ') + '.' : 'Nothing found to import.';
+}
+$('xmlFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const bar = $('xmlProg'); bar.hidden = false; const fill = bar.firstElementChild;
+  msg('xmlResult', `Reading ${f.name}…`);
+  try {
+    const res = await importHealthExport(f, p => (fill.style.width = (p * 100).toFixed(1) + '%'));
+    mergeHealth(state, res); persist(); msg('xmlResult', summary(res) + (res.latest.mass || res.latest.fat ? ' See Profile to use the weight/body fat.' : ''));
+  } catch (err) { msg('xmlResult', 'Could not read it: ' + err.message, true); }
+  e.target.value = '';
+};
+function importText(text, where) {
+  try { const res = parseShortcutText(text); mergeHealth(state, res); persist(); msg(where, summary(res) + (res.skipped ? ` (${res.skipped} lines skipped)` : '')); }
+  catch (err) { msg(where, 'Could not read it: ' + err.message, true); }
+}
+$('pasteImport').onclick = () => { if ($('pasteBox').value.trim()) importText($('pasteBox').value, 'csvResult'); };
+$('csvFile').onchange = async e => { const f = e.target.files[0]; if (f) importText(await f.text(), 'csvResult'); e.target.value = ''; };
+
+// ---------------- forecast + 3D ----------------
+let views = null, proj = null, wb = null, horizon = 14, angle = 0.35;
+async function ensureViews() {
+  if (views) return views;
+  const { BodyView } = await import('./body3d.js');
+  views = [new BodyView($('cvNow')), new BodyView($('cvFuture'), { color: 0xd6dbe4 })];
+  for (const v of views) v.walking = $('walk').checked;
+  const ro = new ResizeObserver(() => views.forEach(v => v.resize())); ro.observe($('cvNow')); ro.observe($('cvFuture'));
+  // drag to rotate both
+  for (const cv of [$('cvNow'), $('cvFuture')]) {
+    let x0 = null;
+    cv.addEventListener('pointerdown', e => { x0 = e.clientX; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e => { if (x0 == null) return; angle += (e.clientX - x0) * 0.012; x0 = e.clientX; draw3d(); });
+    cv.addEventListener('pointerup', () => (x0 = null)); cv.addEventListener('pointercancel', () => (x0 = null));
+  }
+  return views;
+}
+document.querySelectorAll('[data-ang]').forEach(b => b.onclick = () => { angle = +b.dataset.ang; draw3d(); });
+$('daysSlider').oninput = e => { horizon = +e.target.value; renderForecastView(); };
+$('ghost').onchange = () => renderForecastView();
+$('walk').onchange = () => { if (views) { for (const v of views) v.walking = $('walk').checked; draw3d(); } };
+
+function metricsAt(i) { const s = proj[i]; return { heightCm: state.profile.heightCm, weightKg: s.weightKg, bfPct: s.bfPct, sex: state.profile.sex }; }
+function draw3d() {
+  if (!views) return;
+  document.querySelectorAll('[data-ang]').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.ang - angle) < 0.01));
+  for (const v of views) { v.angle = angle; v.render(); }
+}
+function renderForecastView() {
+  if (!proj) return;
+  const s0 = proj[0], s1 = proj[horizon];
+  const mo = horizon / 30.44, moTxt = horizon >= 182 ? '6 months' : horizon >= 45 ? `~${mo.toFixed(1)} months` : '';
+  $('daysOut').textContent = horizon + (moTxt ? ` (${moTxt})` : '');
+  const when = new Date(); when.setDate(when.getDate() + horizon);
+  $('capFuture').textContent = `In ${horizon >= 182 ? '6 months' : horizon + ' day' + (horizon > 1 ? 's' : '')} · ${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  $('lblNow').innerHTML = `<b>${fmtW(s0.weightKg)}</b><br>${s0.bfPct.toFixed(1)}% fat`;
+  const dw = s1.weightKg - s0.weightKg;
+  $('lblFuture').innerHTML = `<b>${fmtW(s1.weightKg)}</b> <span class="${dw > 0 ? 'pos' : 'neg'}">${fmtDW(dw)}</span><br>${s1.bfPct.toFixed(1)}% fat`;
+  bpLoad().then(bpUpdate);
+  ensureViews().then(([a, b]) => {
+    const h = state.profile.heightCm / 100;
+    a.frame(h); b.frame(h);
+    a.set(metricsAt(0)); b.set(metricsAt(horizon), $('ghost').checked ? metricsAt(0) : null);
+    a.resize(); b.resize(); draw3d();
+  });
+}
+// ---------------- your photos (reshaped to the forecast date) ----------------
+const bpSlots = { front: null, side: null };   // stored analysis + decoded image, per slot
+let bpLoaded = false, bpTimer = null, bpRun = 0;
+const BP = () => import('./bodyphoto.js');
+async function bpLoad() {
+  if (bpLoaded) return; bpLoaded = true;
+  const M = await BP();
+  for (const slot of ['front', 'side']) {
+    const A = await M.loadPhoto(slot).catch(() => null);
+    if (A) bpSlots[slot] = { A, img: await createImageBitmap(A.blob) };
+  }
+  bpBuild(); bpUpdate();
+}
+function bpBuild() {
+  const box = $('bpViews'); box.innerHTML = '';
+  for (const slot of ['front', 'side']) {
+    const S = bpSlots[slot]; if (!S) continue;
+    const fig = document.createElement('figure'); fig.className = 'bp-fig';
+    fig.innerHTML = `<canvas class="bp-fut"></canvas><canvas class="bp-now"></canvas><div class="bp-line"></div>
+      <span class="bp-tag l">Now</span><span class="bp-tag r"></span><button class="bp-x">✕ Remove</button>`;
+    const now = fig.querySelector('.bp-now'); now.width = S.A.w; now.height = S.A.h; now.getContext('2d').drawImage(S.img, 0, 0);
+    const fut = fig.querySelector('.bp-fut'); fut.width = S.A.w; fut.height = S.A.h; fut.getContext('2d').drawImage(S.img, 0, 0);
+    const setX = f => { f = Math.max(0, Math.min(1, f)); now.style.clipPath = `inset(0 ${100 - f * 100}% 0 0)`; fig.querySelector('.bp-line').style.left = f * 100 + '%'; };
+    setX(0.5);
+    const at = e => { const r = fig.getBoundingClientRect(); setX((e.clientX - r.left) / r.width); };
+    fig.addEventListener('pointerdown', e => { if (e.target.closest('.bp-x')) return; fig.setPointerCapture(e.pointerId); at(e); fig.onpointermove = at; });
+    fig.addEventListener('pointerup', () => (fig.onpointermove = null));
+    fig.querySelector('.bp-x').onclick = async () => {
+      if (!confirm('Remove this photo from the app?')) return;
+      await (await BP()).deletePhoto(slot); bpSlots[slot] = null; bpBuild();
+    };
+    S.fig = fig; box.appendChild(fig);
+  }
+}
+function bpUpdate() {
+  if (!proj || !Object.values(bpSlots).some(Boolean)) return;
+  clearTimeout(bpTimer);
+  bpTimer = setTimeout(async () => {
+    const run = ++bpRun;
+    const { shapeRatios } = await import('./body3d.js');
+    const R = await shapeRatios(metricsAt(0), metricsAt(horizon));
+    if (run !== bpRun) return;
+    const M = await BP();
+    for (const S of Object.values(bpSlots)) {
+      if (!S?.fig) continue;
+      M.reshape(S.A, S.img, R, S.fig.querySelector('.bp-fut'));
+      S.fig.querySelector('.bp-tag.r').textContent = $('capFuture').textContent.split(' · ')[0];
+    }
+  }, 120);
+}
+for (const [id, slot] of [['bpFront', 'front'], ['bpSide', 'side']]) {
+  $(id).onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    const bar = $('bpProg'); bar.hidden = false; bar.firstElementChild.style.width = '30%';
+    msg('bpMsg', 'Finding your body in the photo… (the first time takes a little longer)');
+    try {
+      const M = await BP();
+      bar.firstElementChild.style.width = '60%';
+      const A = await M.analyzePhoto(file);
+      if ((slot === 'side') !== (A.view === 'side')) msg('bpMsg', `That looks like a ${A.view} photo — I’ll treat it as one.`);
+      else msg('bpMsg', A.legs ? 'Got it! Drag the line on the photo to compare, and move the days slider above.' : 'Got it — but your legs aren’t fully in the picture, so only the top half changes.');
+      await M.savePhoto(slot, A);
+      bpSlots[slot] = { A, img: await createImageBitmap(A.blob) };
+      bpLoaded = true; bpBuild(); bpUpdate();
+    } catch (err) {
+      console.error(err);
+      msg('bpMsg', err.message?.startsWith('I ') ? err.message : 'Sorry, that photo didn’t work: ' + (err.message || err), true);
+    } finally { bar.firstElementChild.style.width = '100%'; setTimeout(() => (bar.hidden = true), 300); }
+  };
+}
+
+function renderForecast() {
+  const p = state.profile;
+  const missing = [];
+  if (!p.weightKg || !p.heightCm || !p.age) missing.push('fill in your <b>Profile</b> (age, height, weight)');
+  wb = missing.length ? null : weeklyBalance(state, today());
+  if (!missing.length && !wb) missing.push('log some <b>Food</b> in the last 7 days');
+  $('fcNeeds').hidden = !missing.length; $('fcBody').hidden = !!missing.length;
+  if (missing.length) {
+    $('fcNeeds').innerHTML = `<h2>Almost there</h2><p>To see your forecast, ${missing.join(' and ')}.</p><button id="demoBtn">Try it with demo data</button>`;
+    $('demoBtn').onclick = () => $('sampleBtn').click();
+    return;
+  }
+  proj = forecast(p, wb, 182);
+  const bal = wb.balance;
+  $('fcStats').innerHTML = `
+    <div class="stat"><b>${r0(wb.intake)}</b><span>avg eaten / day</span></div>
+    <div class="stat"><b>${r0(wb.burn)}</b><span>avg burned / day (rest ${r0(wb.bmr)} + moving)</span></div>
+    <div class="stat big"><b class="${bal > 0 ? 'pos' : 'neg'}">${bal > 0 ? '+' : '−'}${r0(Math.abs(bal))} kcal / day</b>
+      <span>${bal > 0 ? 'surplus → gaining' : 'deficit → losing'} · based on ${wb.n} logged day${wb.n > 1 ? 's' : ''} in the last 7${wb.watchDays ? `, ${wb.watchDays} with Watch data` : ''}${p.bodyFatPct ? '' : ' · body fat estimated'}</span></div>`;
+  const rows = [0, 14, 30, 90, 182].map(d => {
+    const s = proj[d]; const dw = s.weightKg - proj[0].weightKg;
+    return `<tr><td>${d === 0 ? "Now" : d === 182 ? "6 months" : d + " days"}</td><td>${fmtW(s.weightKg)}</td><td>${d ? `<span class="${dw > 0 ? 'pos' : 'neg'}">${fmtDW(dw)}</span>` : ''}</td>
+      <td>${s.bfPct.toFixed(1)}%</td><td>${fmtW(s.fatKg)}</td></tr>`;
+  }).join('');
+  $('fcTable').innerHTML = `<thead><tr><th></th><th>Weight</th><th>Change</th><th>Body fat</th><th>Fat mass</th></tr></thead><tbody>${rows}</tbody>`;
+  renderForecastView();
+}
+
+function render() {
+  if (tab === 'food') renderFood();
+  else if (tab === 'move') renderMove();
+  else if (tab === 'forecast') renderForecast();
+  else if (tab === 'profile') { fillProfile(); fillAi(); }
+}
+
+setUnits(state.profile.units);
+showTab(tab);
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.__bf = { get state() { return state; }, set day(d) { day = d; $('day').value = d; render(); }, showTab };

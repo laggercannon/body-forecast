@@ -1,0 +1,12 @@
+// Offline cache (works where the page is served over HTTPS or on localhost).
+const CACHE = 'bodyforecast-v8';
+const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/model.js', 'js/store.js', 'js/health.js', 'js/body3d.js',
+  'js/sample.js', 'js/foodsearch.js', 'js/photo.js', 'js/video.js', 'js/bodyphoto.js', 'vendor/makehuman/body.json', 'vendor/makehuman/body.bin', 'vendor/zxing.min.js', 'vendor/three.module.js', 'vendor/three.core.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+// Network first (so edits show up), cache as fallback when offline.
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;   // food search goes straight to the internet
+  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
+    .catch(() => caches.match(e.request, { ignoreSearch: true })));
+});

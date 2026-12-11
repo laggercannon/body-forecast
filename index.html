@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Body Forecast</title>
+<meta name="theme-color" content="#0f1420">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Body Forecast">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <h1>Body <span>Forecast</span></h1>
+  <div class="daynav" id="daynav">
+    <button class="icon" id="prevDay" aria-label="Previous day">‹</button>
+    <input type="date" id="day">
+    <button class="icon" id="nextDay" aria-label="Next day">›</button>
+  </div>
+</header>
+
+<main>
+  <!-- FOOD -->
+  <section id="tab-food" class="tab">
+    <div class="card totals" id="foodTotals"></div>
+    <form class="card" id="quickFood" autocomplete="off">
+      <label class="lbl" for="quickLine">Search a food — or type it yourself with calories</label>
+      <div class="row">
+        <input id="quickLine" type="search" placeholder="body armor zero  ·  or  burrito 900 40p 90c 35f" enterkeyhint="search">
+        <button class="primary" id="quickBtn">Search</button>
+      </div>
+      <div class="hint" id="quickPreview">Type a brand or food to search. Add a number to log it your own way: “2 eggs 140 12p 1c 10f”.</div>
+      <div class="row photo-row">
+        <label class="filebtn">📷 Scan a barcode<input type="file" id="barcodeFile" accept="image/*"></label>
+        <label class="filebtn">🍔 Photo of my food<input type="file" id="plateFile" accept="image/*"></label>
+      </div>
+      <div id="photoMsg" class="result"></div>
+      <div class="plate" id="plateBox" hidden></div>
+      <div class="pick" id="pickPanel" hidden></div>
+      <ul class="results" id="searchResults"></ul>
+      <div class="chips" id="recentFoods"></div>
+      <p class="hint small" id="offCredit" hidden>Food search: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (free, open data, ODbL). Check the label — entries are added by volunteers.</p>
+    </form>
+    <div class="card"><h2>Eaten this day</h2><ul class="list" id="foodList"></ul></div>
+  </section>
+
+  <!-- WORKOUTS -->
+  <section id="tab-move" class="tab">
+    <div class="card totals" id="moveTotals"></div>
+    <div class="card">
+      <label class="filebtn primary wide">🎥 Video of my workout<input type="file" id="videoFile" accept="video/*"></label>
+      <div class="progress" id="vidProg" hidden><div></div></div>
+      <div id="vidMsg" class="result"></div>
+      <div class="plate" id="vidBox" hidden></div>
+      <p class="hint">Film one exercise (up to 3 min) with your whole body or the moving part in view. Reps are counted on your phone;
+        Claude names the exercise and gives form tips (uses your Claude key from Profile → Photo AI, about 2-5¢ a video on Opus).
+        Only ~12 still frames are sent, not the video.</p>
+    </div>
+    <form class="card" id="workoutForm" autocomplete="off">
+      <label class="lbl">Add a workout (one the Watch did not record)</label>
+      <div class="grid3">
+        <input id="wType" list="wTypes" placeholder="Type (e.g. Lifting)">
+        <input id="wMin" type="number" inputmode="numeric" placeholder="Minutes">
+        <input id="wKcal" type="number" inputmode="numeric" placeholder="Calories">
+      </div>
+      <datalist id="wTypes">
+        <option>Strength Training</option><option>Running</option><option>Walking</option><option>Cycling</option>
+        <option>Basketball</option><option>HIIT</option><option>Swimming</option><option>Boxing</option><option>Dance</option>
+      </datalist>
+      <button class="primary wide">Add workout</button>
+    </form>
+    <div class="card"><h2>Activity this day</h2><ul class="list" id="moveList"></ul>
+      <p class="hint">“Watch” items came from an Apple Health import. If the day has Watch Active Energy, that number already includes Watch workouts, so they are not counted twice.</p>
+    </div>
+  </section>
+
+  <!-- FORECAST -->
+  <section id="tab-forecast" class="tab">
+    <div class="card" id="fcNeeds" hidden></div>
+    <div id="fcBody">
+      <div class="card stats" id="fcStats"></div>
+      <div class="card viewer">
+        <div class="views">
+          <figure><figcaption>Now</figcaption><canvas id="cvNow"></canvas><div class="vlabel" id="lblNow"></div></figure>
+          <figure><figcaption id="capFuture">In 14 days</figcaption><canvas id="cvFuture"></canvas><div class="vlabel" id="lblFuture"></div></figure>
+        </div>
+        <div class="slider">
+          <label for="daysSlider">Days ahead: <b id="daysOut">14</b></label>
+          <input type="range" id="daysSlider" min="1" max="182" value="14">
+        </div>
+        <div class="row tight">
+          <button class="seg" data-ang="0">Front</button>
+          <button class="seg" data-ang="1.5708">Side</button>
+          <button class="seg" data-ang="0.35">Angle</button>
+          <label class="check"><input type="checkbox" id="ghost" checked> Outline of “now”</label>
+          <label class="check"><input type="checkbox" id="walk" checked> Walking</label>
+        </div>
+        <p class="hint">Drag a figure to turn both.</p>
+      </div>
+      <div class="card" id="bpCard">
+        <h2>Your photos</h2>
+        <p class="hint" style="margin-top:0">See <b>your own body</b> at the date on the slider. Best results: whole body in the picture, stand straight, arms a little away from your sides, tight clothes or shirtless, plain background. Your photos stay on this phone.</p>
+        <div class="row photo-row">
+          <label class="filebtn">🧍 Front photo<input type="file" id="bpFront" accept="image/*"></label>
+          <label class="filebtn">🚶 Side photo<input type="file" id="bpSide" accept="image/*"></label>
+        </div>
+        <div class="progress" id="bpProg" hidden><div></div></div>
+        <p id="bpMsg"></p>
+        <div class="bp-views" id="bpViews"></div>
+      </div>
+      <div class="card"><h2>Projection</h2><table class="proj" id="fcTable"></table></div>
+      <p class="note">Rough estimate, not medical advice. It assumes you keep eating and moving exactly like the last 7 logged days. Uses Mifflin-St Jeor resting burn, about 7,700 kcal per kg, and a fat/lean split (Forbes). Real bodies also shift water weight day to day. The 3D figure is a general human shape, not a scan of you. The further ahead you look, the rougher the guess.</p>
+    </div>
+  </section>
+
+  <!-- IMPORT -->
+  <section id="tab-import" class="tab">
+    <div class="card">
+      <h2>Apple Watch / Apple Health</h2>
+      <p>On iPhone: <b>Health</b> app → your photo (top right) → <b>Export All Health Data</b> → Save to Files. Then pick the <b>export.zip</b> here (or the export.xml inside it). Everything is read on this device; nothing is uploaded.</p>
+      <label class="filebtn primary">Choose export.zip / export.xml<input type="file" id="xmlFile" accept=".zip,.xml,application/zip,text/xml,application/xml"></label>
+      <div class="progress" id="xmlProg" hidden><div></div></div>
+      <div id="xmlResult" class="result"></div>
+    </div>
+    <div class="card">
+      <h2>From an iPhone Shortcut (quicker)</h2>
+      <p>Paste text from a Shortcut, or pick a .csv / .json file. Formats it understands:</p>
+      <pre class="code">date,active_kcal
+2026-12-10,640
+
+date,type,minutes,kcal
+2026-12-10 18:00,Running,32,310</pre>
+      <textarea id="pasteBox" rows="5" placeholder="Paste here"></textarea>
+      <div class="row">
+        <button class="primary" id="pasteImport">Import pasted text</button>
+        <label class="filebtn">Pick .csv / .json<input type="file" id="csvFile" accept=".csv,.json,.txt,text/csv,application/json,text/plain"></label>
+      </div>
+      <div id="csvResult" class="result"></div>
+      <details><summary>How to make the Shortcut (free)</summary>
+        <ol class="steps">
+          <li>Shortcuts app → <b>+</b> → add <b>Find Health Samples</b>: Type <i>Active Energy</i>, Start Date <i>is in the last 7 days</i>, Group By <i>Day</i>.</li>
+          <li>Add <b>Repeat with Each</b> → inside it add <b>Text</b>: <code>Start Date</code> (format: ISO 8601 / custom yyyy-MM-dd) <code>,</code> <code>Value</code>.</li>
+          <li>After the repeat, add <b>Combine Text</b> (New Lines) → <b>Copy to Clipboard</b>.</li>
+          <li>Run it, open Body Forecast → Import → paste.</li>
+        </ol>
+        <p class="hint">Lines with no header are read as <code>date,active kcal</code>. Several lines for the same date are added up.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- PROFILE -->
+  <section id="tab-profile" class="tab">
+    <form class="card" id="profileForm" autocomplete="off">
+      <h2>You</h2>
+      <div class="row tight">
+        <button type="button" class="seg" data-units="imperial">lb / ft</button>
+        <button type="button" class="seg" data-units="metric">kg / cm</button>
+      </div>
+      <div class="field"><span>Sex</span>
+        <select id="pSex"><option value="male">Male</option><option value="female">Female</option></select></div>
+      <div class="field"><span>Age</span><input id="pAge" type="number" inputmode="numeric" min="13" max="100"></div>
+      <div class="field imp"><span>Height</span><div class="row tight"><input id="pFt" type="number" inputmode="numeric" placeholder="ft"><input id="pIn" type="number" inputmode="decimal" placeholder="in"></div></div>
+      <div class="field met"><span>Height (cm)</span><input id="pCm" type="number" inputmode="decimal"></div>
+      <div class="field"><span>Weight (<i class="wu">lb</i>)</span><input id="pW" type="number" inputmode="decimal" step="0.1"></div>
+      <div class="field"><span>Body fat % <small>(optional)</small></span><input id="pBF" type="number" inputmode="decimal" step="0.1" placeholder="leave empty to estimate"></div>
+      <div class="field"><span>Days without Watch data</span>
+        <select id="pLife">
+          <option value="1.2">Mostly sitting</option><option value="1.3">Some walking</option><option value="1.45">On my feet a lot</option>
+        </select></div>
+      <button class="primary wide">Save</button>
+      <div id="profileMsg" class="result"></div>
+      <div id="healthLatest" class="result"></div>
+    </form>
+    <form class="card" id="aiForm" autocomplete="off">
+      <h2>Photo AI (optional)</h2>
+      <p class="hint">“Photo of my food” uses Claude to name the foods and guess portions. It needs your own Claude API key:
+        sign up at <b>console.anthropic.com</b> → add a little credit under Billing → <b>API Keys</b> → Create key → paste it here.
+        The key stays only on this device (not in backup files). Barcode scans are free and don't need this.</p>
+      <div class="field"><span>API key</span><input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></div>
+      <div class="field"><span>Model</span><select id="aiModel"></select></div>
+      <div class="row"><button class="primary">Save</button><button type="button" id="aiRemove">Remove key</button></div>
+      <div id="aiMsg" class="result"></div>
+    </form>
+    <div class="card">
+      <h2>Your data</h2>
+      <p class="hint">Saved only in this browser. The PC and the iPhone each keep their own copy — use a backup file to move it.</p>
+      <div class="row">
+        <button id="backupBtn">Save backup file</button>
+        <label class="filebtn">Load backup<input type="file" id="restoreFile" accept=".json,application/json"></label>
+      </div>
+      <div class="row">
+        <button id="sampleBtn">Load sample data (demo)</button>
+        <button id="clearBtn" class="danger">Erase everything</button>
+      </div>
+      <div id="dataMsg" class="result"></div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="food">🍽️<span>Food</span></button>
+  <button data-tab="move">🏃<span>Workouts</span></button>
+  <button data-tab="forecast">🧍<span>Forecast</span></button>
+  <button data-tab="import">⌚<span>Import</span></button>
+  <button data-tab="profile">👤<span>Profile</span></button>
+</nav>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
