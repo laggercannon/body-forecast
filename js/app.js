@@ -492,10 +492,10 @@ function draw3d() {
 function renderForecastView() {
   if (!proj) return;
   const s0 = proj[0], s1 = proj[horizon];
-  const mo = horizon / 30.44, moTxt = horizon >= 182 ? '6 months' : horizon >= 45 ? `~${mo.toFixed(1)} months` : '';
+  const mo = horizon / 30.44, moTxt = horizon >= 365 ? '1 year' : horizon === 182 ? '6 months' : horizon >= 45 ? `~${mo.toFixed(1)} months` : '';
   $('daysOut').textContent = horizon + (moTxt ? ` (${moTxt})` : '');
   const when = new Date(); when.setDate(when.getDate() + horizon);
-  $('capFuture').textContent = `In ${horizon >= 182 ? '6 months' : horizon + ' day' + (horizon > 1 ? 's' : '')} · ${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  $('capFuture').textContent = `In ${horizon >= 365 ? '1 year' : horizon === 182 ? '6 months' : horizon + ' day' + (horizon > 1 ? 's' : '')} · ${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
   $('lblNow').innerHTML = `<b>${fmtW(s0.weightKg)}</b><br>${s0.bfPct.toFixed(1)}% fat`;
   const dw = s1.weightKg - s0.weightKg;
   $('lblFuture').innerHTML = `<b>${fmtW(s1.weightKg)}</b> <span class="${dw > 0 ? 'pos' : 'neg'}">${fmtDW(dw)}</span><br>${s1.bfPct.toFixed(1)}% fat`;
@@ -681,7 +681,7 @@ function renderForecast() {
     $('demoBtn').onclick = () => $('sampleBtn').click();
     return;
   }
-  proj = forecast(p, wb, 182);
+  proj = forecast(p, wb, 365);
   const bal = wb.balance;
   $('fcStats').innerHTML = `
     <div class="stat"><b>${r0(wb.intake)}</b><span>avg eaten / day</span></div>
@@ -689,11 +689,11 @@ function renderForecast() {
     <div class="stat big"><b class="${bal > 0 ? 'pos' : 'neg'}">${bal > 0 ? '+' : '−'}${r0(Math.abs(bal))} kcal / day</b>
       <span>${bal > 0 ? 'surplus → gaining' : 'deficit → losing'} · based on ${wb.n} logged day${wb.n > 1 ? 's' : ''} in the last 7${wb.watchDays ? `, ${wb.watchDays} with Watch data` : ''}${p.bodyFatPct ? '' : ' · body fat estimated'}</span></div>
     <div class="stat big"><b>${wb.liftPerWeek ? `💪 ${+wb.liftPerWeek.toFixed(1)}× / week` : '💪 No lifting'}</b>
-      <span>${wb.liftPerWeek ? `lifting (last 4 weeks) → about <strong>${fmtDW(proj[182].leanKg - proj[0].leanKg)}</strong> muscle in 6 months${wb.proteinKnown ? ` · protein ${r0(wb.protein)} g/day (aim ~${r0(2 * proj[0].leanKg)})` : ' · log protein to make this more exact'}`
+      <span>${wb.liftPerWeek ? `lifting (last 4 weeks) → about <strong>${fmtDW(proj[182].leanKg - proj[0].leanKg)}</strong> muscle in 6 months (${fmtDW(proj[365].leanKg - proj[0].leanKg)} in 1 year)${wb.proteinKnown ? ` · protein ${r0(wb.protein)} g/day (aim ~${r0(2 * proj[0].leanKg)})` : ' · log protein to make this more exact'}`
         : 'log strength workouts (lifting, gym) and the forecast adds the muscle you build — and keeps the muscle you’d otherwise lose'}</span></div>`;
-  const rows = [0, 14, 30, 90, 182].map(d => {
+  const rows = [0, 14, 30, 90, 182, 365].map(d => {
     const s = proj[d]; const dw = s.weightKg - proj[0].weightKg;
-    return `<tr><td>${d === 0 ? "Now" : d === 182 ? "6 months" : d + " days"}</td><td>${fmtW(s.weightKg)}</td><td>${d ? `<span class="${dw > 0 ? 'pos' : 'neg'}">${fmtDW(dw)}</span>` : ''}</td>
+    return `<tr><td>${d === 0 ? "Now" : d === 182 ? "6 months" : d === 365 ? "1 year" : d + " days"}</td><td>${fmtW(s.weightKg)}</td><td>${d ? `<span class="${dw > 0 ? 'pos' : 'neg'}">${fmtDW(dw)}</span>` : ''}</td>
       <td>${s.bfPct.toFixed(1)}%</td><td>${fmtW(s.fatKg)}</td><td>${fmtW(s.leanKg)}</td></tr>`;
   }).join('');
   $('fcTable').innerHTML = `<thead><tr><th></th><th>Weight</th><th>Change</th><th>Body fat</th><th>Fat mass</th><th>Lean mass</th></tr></thead><tbody>${rows}</tbody>`;
