@@ -5,7 +5,7 @@ const KEY = 'bodyforecast.v1';
 export function emptyState() {
   return {
     profile: { units: 'imperial', heightCm: null, weightKg: null, age: null, sex: 'male', bodyFatPct: null, lifestyle: 1.2 },
-    foods: [], workouts: [], activeDays: {}, health: { lastImport: null, latest: {} },
+    foods: [], workouts: [], activeDays: {}, healthDays: {}, health: { lastImport: null, latest: {} },
   };
 }
 export function load() {
@@ -21,6 +21,7 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 // Merge a Health import: dates in the import replace old values; workouts are de-duplicated by id.
 export function mergeHealth(state, res) {
   Object.assign(state.activeDays, res.activeDays);
+  for (const d in res.healthDays || {}) state.healthDays[d] = { ...state.healthDays[d], ...res.healthDays[d] };
   const ids = new Set(res.workouts.map(w => w.id));
   state.workouts = state.workouts.filter(w => !ids.has(w.id)).concat(res.workouts);
   state.health.lastImport = new Date().toISOString();

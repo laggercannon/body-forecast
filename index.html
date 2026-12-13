@@ -25,6 +25,7 @@
 </header>
 
 <main>
+  <button type="button" id="setupBar" hidden></button>
   <!-- FOOD -->
   <section id="tab-food" class="tab">
     <div class="card totals" id="foodTotals"></div>
@@ -60,6 +61,7 @@
   <!-- WORKOUTS -->
   <section id="tab-move" class="tab">
     <div class="card totals" id="moveTotals"></div>
+    <div class="card" id="healthDay" hidden></div>
     <div class="card">
       <label class="filebtn primary wide">🎥 Video of my workout<input type="file" id="videoFile" accept="video/*"></label>
       <div class="progress" id="vidProg" hidden><div></div></div>
@@ -124,6 +126,17 @@
 
   <!-- IMPORT -->
   <section id="tab-import" class="tab">
+    <div class="card">
+      <h2>⌚ Automatic Apple Watch sync</h2>
+      <p>Your whole day from Apple Health, not only workouts: calories, steps, distance, exercise, heart rate and sleep.
+        Your iPhone sends it by itself and the app picks it up when you open it. Free, and kept in your own <b>private</b> GitHub space.</p>
+      <div id="syncMsg" class="result" role="status"></div>
+      <div id="setupBox"></div>
+      <div id="syncOn" hidden>
+        <div class="row"><button type="button" class="primary" id="syncNow">Check now</button><button type="button" id="setupAgain">Open the guide</button><button type="button" id="syncOff">Disconnect</button></div>
+        <p class="hint">Runs you share to Apple Health (Nike Run Club too) are already in these numbers. Don’t log them by hand too, or they count twice.</p>
+      </div>
+    </div>
     <div class="card">
       <h2>Apple Watch / Apple Health</h2>
       <p>On iPhone: <b>Health</b> app → your photo (top right) → <b>Export All Health Data</b> → Save to Files. Then pick the <b>export.zip</b> here (or the export.xml inside it). Everything is read on this device; nothing is uploaded.</p>

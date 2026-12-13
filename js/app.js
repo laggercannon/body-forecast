@@ -3,12 +3,14 @@ import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf,
 import { load, save, uid, emptyState, mergeHealth } from './store.js';
 import { importHealthExport, parseShortcutText } from './health.js';
 import { sampleState } from './sample.js';
+import { makeSetup, setupRecent } from './watchsetup.js';
 
 let state = load();
 const $ = id => document.getElementById(id);
 const today = () => ymd(new Date());
 let day = today();
 let tab = state.profile.weightKg ? 'food' : 'profile';
+if (setupRecent()) tab = 'import';   // back from GitHub or Shortcuts in the middle of the Watch setup
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const r0 = n => Math.round(n).toLocaleString();
 const imperial = () => state.profile.units !== 'metric';
@@ -414,6 +416,12 @@ function renderMove() {
   $('moveTotals').innerHTML = `<div><b>${active != null ? r0(active) : '—'}</b><span>Watch active kcal</span></div>
     <div><b>${ws.length}</b><span>workouts</span></div><div><b>${r0(ws.reduce((s, w) => s + (+w.minutes || 0), 0))}</b><span>minutes</span></div>
     <div><b>${r0(act.kcal)}</b><span>counted kcal</span></div>`;
+  const h = state.healthDays[day] || {}, cells = [
+    h.steps != null && [r0(h.steps), 'steps'], h.km != null && [(imperial() ? h.km / 1.609344 : h.km).toFixed(1), imperial() ? 'miles' : 'km'],
+    h.exercise != null && [r0(h.exercise), 'exercise min'], h.hr != null && [r0(h.hr), 'avg heart rate'], h.rhr != null && [r0(h.rhr), 'resting heart rate'],
+    h.sleep != null && [`${Math.floor(h.sleep / 60)}h ${h.sleep % 60}m`, 'sleep']].filter(Boolean);
+  $('healthDay').hidden = !cells.length;
+  $('healthDay').innerHTML = `<h2>⌚ Your day from Apple Health</h2><div class="totals three">${cells.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>`;
   $('moveList').innerHTML = ws.length ? ws.map(w => `<li><div class="name">${esc(w.type)}${w.source === 'watch' ? '<span class="badge">Watch</span>' : ''}
     ${w.source === 'video' ? '<span class="badge">Video</span>' : ''}
     <small>${w.setList ? `${w.setList.length} sets · ${esc(setsText(w))}` : `${w.reps ? `${w.sets > 1 ? w.sets + ' sets · ' : ''}${w.reps} reps · ` : ''}${r0(w.minutes)} min`}</small>
@@ -512,6 +520,45 @@ function importText(text, where) {
 }
 $('pasteImport').onclick = () => { if ($('pasteBox').value.trim()) importText($('pasteBox').value, 'csvResult'); };
 $('csvFile').onchange = async e => { const f = e.target.files[0]; if (f) importText(await f.text(), 'csvResult'); e.target.value = ''; };
+
+// ---- automatic Apple Watch sync (js/watchsync.js): checked when the app opens or comes back to the front ----
+const WS = () => import('./watchsync.js');
+let syncing = false;
+async function fillSync() {
+  const on = !!(await WS()).syncSettings(), open = setup.active();
+  $('syncOn').hidden = !on || open;
+  setup.draw();
+}
+// Returns what came in ({ res, at }), null when nothing was sent yet, undefined when not connected or it failed.
+async function syncWatch(tell) {
+  const W = await WS(), s = W.syncSettings(); if (!s || syncing) return;
+  syncing = true; if (tell) msg('syncMsg', 'Checking…');
+  try {
+    const got = await W.fetchWatch(s, imperial());
+    if (!W.syncSettings()) return;   // disconnected meanwhile
+    if (!got) { msg('syncMsg', 'Connected. Waiting for the first numbers from your iPhone.'); return null; }
+    const { activeDays, healthDays } = got.res;
+    const changed = Object.entries(activeDays).some(([d, k]) => state.activeDays[d] !== k)
+      || Object.entries(healthDays).some(([d, h]) => Object.entries(h).some(([k, v]) => (state.healthDays[d] || {})[k] !== v));
+    if (changed) { mergeHealth(state, got.res); persist(); if (tab !== 'profile') render(); }
+    const old = Date.now() - new Date(got.at) > 48 * 3600e3, names = W.METRICS.filter(m => got.res.got.includes(m.id)).map(m => m.name.toLowerCase());
+    msg('syncMsg', `${old ? '⚠️ Nothing new from your iPhone since' : '✅ Last sent'} ${new Date(got.at).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${names.join(', ')}`
+      + (got.res.problems.length ? `. ⚠️ ${got.res.problems.join('. ')}.` : ''), old || got.res.problems.length > 0);
+    return got;
+  } catch (err) { msg('syncMsg', err.message, true); }
+  finally { syncing = false; }
+}
+const setup = makeSetup({ box: $('setupBox'), bar: $('setupBar'), WS, check: () => syncWatch(true), changed: () => fillSync(),
+  open: () => { showTab('import'); $('setupBox').scrollIntoView({ block: 'center' }); },
+  yesterday: () => { const d = addDays(today(), -1); return state.activeDays[d]; } });
+$('syncNow').onclick = () => syncWatch(true);
+$('setupAgain').onclick = () => setup.start();
+$('syncOff').onclick = async () => {
+  if (!confirm('Stop the Watch sync on this device? Your logged days stay.')) return;
+  (await WS()).saveSync(null); setup.reset(); await fillSync(); msg('syncMsg', 'Disconnected.');
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncWatch(); });
+fillSync().then(() => syncWatch());
 
 // ---------------- forecast + 3D ----------------
 let views = null, proj = null, wb = null, horizon = 14, angle = 0.35;

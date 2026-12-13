@@ -161,8 +161,8 @@ export async function importHealthExport(file, onProgress = () => {}) {
 }
 
 // ---- Shortcut JSON / CSV ----
-function num(v) { if (v == null) return NaN; const m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : NaN; }
-function toDate(v) {
+export function num(v) { if (v == null) return NaN; const m = String(v).replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : NaN; }
+export function toDate(v) {
   if (!v) return null; const s = String(v).trim();
   const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
   const d = new Date(s.replace(/ at /i, ' '));

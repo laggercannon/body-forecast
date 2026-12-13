@@ -145,3 +145,16 @@ button.link { background: none; border: 0; color: var(--acc); padding: 6px 0; fo
 #voiceGo { margin-top: 8px; width: 100%; }
 #voiceTalk { flex: 1; }
 #voiceTalk.live { background: #e0455a; border-color: #e0455a; color: #fff; }
+
+/* Watch setup guide */
+#setupBar { width: 100%; margin-bottom: 12px; background: #20324a; border-color: #35547a; font-weight: 600; white-space: normal; }
+.totals.three { grid-template-columns: repeat(3, 1fr); gap: 12px 6px; }
+.su { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.su h3 { margin: 10px 0 6px; font-size: 19px; }
+.su ol { padding-left: 22px; margin: 8px 0; } .su li { margin: 10px 0; }
+.su li button { display: block; margin-top: 6px; }
+.su .open { display: block; text-decoration: none; margin: 10px 0; }
+.su pre.code { white-space: pre-wrap; }
+.su label.pick { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.su label.pick input { width: 22px; height: 22px; }
+.su .nav { display: flex; gap: 8px; margin-top: 14px; } .su .nav .primary { flex: 1; }
