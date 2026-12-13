@@ -139,7 +139,7 @@ const SCHEMA = {
 
 export async function analyzeWorkout(frames, { localReps, duration, weightKg }) {
   const { key, model = 'claude-opus-5-5' } = aiSettings();
-  if (!key) throw new Error('Add your Claude API key in Profile → Photo AI first (the same key works for videos).');
+  if (!key) throw new Error('Add your Claude API key in Profile → Photo + Voice AI first (the same key works for videos).');
   const content = [];
   frames.keys.forEach((f, i) => {
     content.push({ type: 'text', text: `Frame ${i + 1}, at ${f.t.toFixed(1)} s:` });
@@ -164,7 +164,7 @@ Do not give medical advice; if something looks risky, say to slow down or lower 
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const m = (j.error && j.error.message) || r.statusText;
-    if (r.status === 401) throw new Error('Claude says the API key is not valid. Check it in Profile → Photo AI.');
+    if (r.status === 401) throw new Error('Claude says the API key is not valid. Check it in Profile → Photo + Voice AI.');
     if (r.status === 402 || /credit|billing/i.test(m)) throw new Error('Your Claude account needs credit (console.anthropic.com → Billing).');
     if (r.status === 429 || r.status === 529) throw new Error('Claude is busy right now — try again in a minute.');
     throw new Error('Claude error: ' + m);

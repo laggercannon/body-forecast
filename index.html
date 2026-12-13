@@ -35,11 +35,19 @@
         <button class="primary" id="quickBtn">Search</button>
       </div>
       <div class="hint" id="quickPreview">Type a brand or food to search. Add a number to log it your own way: “2 eggs 140 12p 1c 10f”.</div>
+      <button type="button" class="primary wide" id="voiceOpen">🎤 Say what I ate</button>
       <div class="row photo-row">
         <label class="filebtn">📷 Scan a barcode<input type="file" id="barcodeFile" accept="image/*"></label>
         <label class="filebtn">🍔 Photo of my food<input type="file" id="plateFile" accept="image/*"></label>
       </div>
       <div id="photoMsg" class="result"></div>
+      <div class="plate" id="voiceBox" hidden>
+        <div class="row"><button type="button" class="primary" id="voiceTalk">🎤 Talk</button><button type="button" id="voiceClose">Close</button></div>
+        <p id="voiceMsg" role="status"></p>
+        <textarea id="voiceText" rows="4" aria-label="What you ate" placeholder="I had two eggs fried in a tablespoon of butter, two baked potatoes and a handful of cheese"></textarea>
+        <button type="button" id="voiceGo">Work out calories</button>
+        <div id="voiceOut"></div>
+      </div>
       <div class="plate" id="plateBox" hidden></div>
       <div class="pick" id="pickPanel" hidden></div>
       <ul class="results" id="searchResults"></ul>
@@ -58,7 +66,7 @@
       <div id="vidMsg" class="result"></div>
       <div class="plate" id="vidBox" hidden></div>
       <p class="hint">Film one exercise (up to 3 min) with your whole body or the moving part in view. Reps are counted on your phone;
-        Claude names the exercise and gives form tips (uses your Claude key from Profile → Photo AI, about 2-5¢ a video on Opus).
+        Claude names the exercise and gives form tips (uses your Claude key from Profile → Photo + Voice AI, about 2-5¢ a video on Opus).
         Only ~12 still frames are sent, not the video.</p>
     </div>
     <form class="card" id="workoutForm" autocomplete="off">
@@ -164,6 +172,7 @@ date,type,minutes,kcal
       <div class="field met"><span>Height (cm)</span><input id="pCm" type="number" inputmode="decimal"></div>
       <div class="field"><span>Weight (<i class="wu">lb</i>)</span><input id="pW" type="number" inputmode="decimal" step="0.1"></div>
       <div class="field"><span>Body fat % <small>(optional)</small></span><input id="pBF" type="number" inputmode="decimal" step="0.1" placeholder="leave empty to estimate"></div>
+      <div class="field"><span>Daily calorie goal <small>(optional)</small></span><input id="pGoal" type="number" inputmode="numeric" step="10" min="0" placeholder="leave empty to use what you burn"></div>
       <div class="field"><span>Days without Watch data</span>
         <select id="pLife">
           <option value="1.2">Mostly sitting</option><option value="1.3">Some walking</option><option value="1.45">On my feet a lot</option>
@@ -177,8 +186,8 @@ date,type,minutes,kcal
       <div id="healthLatest" class="result"></div>
     </form>
     <form class="card" id="aiForm" autocomplete="off">
-      <h2>Photo AI (optional)</h2>
-      <p class="hint">“Photo of my food” uses Claude to name the foods and guess portions. It needs your own Claude API key:
+      <h2>Photo + Voice AI (optional)</h2>
+      <p class="hint">“Say what I ate” and “Photo of my food” use Claude to name the foods and work out calories. They need your own Claude API key:
         sign up at <b>console.anthropic.com</b> → add a little credit under Billing → <b>API Keys</b> → Create key → paste it here.
         The key stays only on this device (not in backup files). Barcode scans are free and don't need this.</p>
       <div class="field"><span>API key</span><input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></div>

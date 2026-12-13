@@ -48,6 +48,25 @@ export function dayFood(state, date) {
   return t;
 }
 
+// Calories to aim for in a day: the user's own goal, else about what they burn (stay the same weight). null = profile not filled in.
+export function dailyGoal(state, today) {
+  const p = state.profile;
+  if (p.kcalGoal > 0) return p.kcalGoal;
+  if (!(p.weightKg && p.heightCm && p.age)) return null;
+  const wb = weeklyBalance(state, today);
+  return Math.round((wb ? wb.burn : bmr(p) * (+p.lifestyle || 1.2)) / 10) * 10;
+}
+// What the app says after a spoken meal: recap, totals, what is left, one suggestion, then a question if an amount was unclear.
+export function mealSpeech(res, { eaten, goal, own, day = 'today' }) {
+  if (!res.items.length) return res.reply;
+  const sum = k => Math.round(res.items.reduce((s, i) => s + (+i[k] || 0), 0)), n = x => Math.round(x).toLocaleString('en-US');
+  const kcal = sum('kcal'), left = goal ? Math.round((goal - eaten - kcal) / 10) * 10 : null;
+  const leftTxt = left == null ? '' : (left >= 0 ? `You have about ${n(left)} calories left for ${day}` : `That puts you about ${n(-left)} calories over for ${day}`)
+    + (own ? '.' : ', going by what you burn.');
+  return [res.reply, `That's ${n(kcal)} calories, ${sum('protein_g')} grams of protein, ${sum('fiber_g')} grams of fiber and ${sum('carbs_g')} grams of carbs.`,
+    leftTxt, res.suggestion, res.question].filter(Boolean).join(' ');
+}
+
 // Average over the last `windowDays` days (ending today) that have food logged.
 // Days with no food logged are skipped, not counted as 0 kcal.
 // Daily burn is expressed as  burn = m * BMR(weight) + c  so the forecast can update BMR as weight changes.

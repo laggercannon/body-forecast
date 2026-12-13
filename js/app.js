@@ -1,4 +1,4 @@
-import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf, parseFoodLine,
+import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf, parseFoodLine, dailyGoal, mealSpeech,
   kgToLb, lbToKg, cmToIn, inToCm } from './model.js';
 import { load, save, uid, emptyState, mergeHealth } from './store.js';
 import { importHealthExport, parseShortcutText } from './health.js';
@@ -146,7 +146,7 @@ $('plateFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   clearSearch();
   const P = await photoMod(); const ai = P.aiSettings();
-  if (!ai.key) { msg('photoMsg', 'To use food photos, add your Claude API key in Profile → Photo AI (barcode scans work without it).', true); return; }
+  if (!ai.key) { msg('photoMsg', 'To use food photos, add your Claude API key in Profile → Photo + Voice AI (barcode scans work without it).', true); return; }
   const box = $('plateBox'); box.hidden = false;
   const url = URL.createObjectURL(f);
   box.innerHTML = `<img src="${url}" alt="Your food photo"><p class="hint"><span class="spin"></span> Claude is looking at your food…</p>`;
@@ -155,29 +155,81 @@ $('plateFile').onchange = async e => {
     const img = await P.loadImage(f);
     const res = await P.analyzePlate(img, { key: ai.key, model: ai.model || P.AI_MODELS[0][0] });
     if (!res.items.length) { box.innerHTML = `<img src="${url}" alt=""><p class="hint">${esc(res.note || 'No food found in this photo.')}</p>`; return; }
-    const items = res.items.map(i => ({ ...i, kcal0: i.kcal }));
-    box.innerHTML = `<img src="${url}" alt="Your food photo">
-      <ul class="list">${items.map((it, k) => `<li><input type="checkbox" checked data-pk="${k}" style="width:auto">
-        <div class="name">${esc(it.name)}<span class="conf ${it.confidence === 'low' ? 'low' : ''}">${esc(it.confidence)}</span>
-        <small>${esc(it.portion)} · ${r0(it.protein_g)}p ${r0(it.carbs_g)}c ${r0(it.fat_g)}f</small></div>
-        <input type="number" inputmode="numeric" value="${Math.round(it.kcal)}" data-pkcal="${k}" aria-label="Calories"></li>`).join('')}</ul>
-      ${res.note ? `<p class="hint">${esc(res.note)}</p>` : ''}
-      <p class="hint">AI estimate from a photo — fix the calories if you know better (protein/carbs/fat follow).</p>
-      <div class="row"><button type="button" class="primary" id="plateAdd">Add checked</button><button type="button" id="plateCancel">Cancel</button></div>`;
-    box.querySelectorAll('[data-pkcal]').forEach(inp => inp.oninput = () => { items[+inp.dataset.pkcal].kcal = +inp.value || 0; });
-    $('plateCancel').onclick = () => { box.hidden = true; URL.revokeObjectURL(url); };
-    $('plateAdd').onclick = () => {
-      let n = 0;
-      box.querySelectorAll('[data-pk]').forEach(cb => {
-        if (!cb.checked) return; const it = items[+cb.dataset.pk]; const k = it.kcal0 ? it.kcal / it.kcal0 : 1;
-        state.foods.push({ id: uid(), date: day, name: `${it.name} (${it.portion})`, kcal: Math.round(it.kcal),
-          p: Math.round(it.protein_g * k), c: Math.round(it.carbs_g * k), f: Math.round(it.fat_g * k), src: 'photo' }); n++;
-      });
-      persist(); box.hidden = true; URL.revokeObjectURL(url); msg('photoMsg', `Added ${n} item${n === 1 ? '' : 's'} from your photo.`); render();
-    };
+    showEstimate(box, res, { head: `<img src="${url}" alt="Your food photo">`, from: 'photo', done: () => { box.hidden = true; URL.revokeObjectURL(url); } });
   } catch (err) { box.hidden = true; msg('photoMsg', err.message, true); }
 };
-// Photo AI settings (Profile). The key is kept in its own storage slot, never in backups.
+// Claude's list of foods with checkboxes and editable calories. Used by the photo and the voice log.
+function showEstimate(box, res, { head, from, done }) {
+  const items = res.items.map(i => ({ ...i, kcal0: i.kcal }));
+  box.innerHTML = `${head}
+    <ul class="list">${items.map((it, k) => `<li><input type="checkbox" checked data-pk="${k}" style="width:auto">
+      <div class="name">${esc(it.name)}<span class="conf ${it.confidence === 'low' ? 'low' : ''}">${esc(it.confidence)}</span>
+      <small>${esc(it.portion)} · ${r0(it.protein_g)}p ${r0(it.carbs_g)}c ${r0(it.fat_g)}f · ${r0(it.fiber_g || 0)} fiber</small></div>
+      <input type="number" inputmode="numeric" value="${Math.round(it.kcal)}" data-pkcal="${k}" aria-label="Calories"></li>`).join('')}</ul>
+    ${res.note ? `<p class="hint">${esc(res.note)}</p>` : ''}
+    <p class="hint">AI estimate — fix the calories if you know better (protein/carbs/fat follow).</p>
+    <div class="row"><button type="button" class="primary" data-add>Add checked</button><button type="button" data-cancel>Cancel</button></div>`;
+  box.querySelectorAll('[data-pkcal]').forEach(inp => inp.oninput = () => { items[+inp.dataset.pkcal].kcal = +inp.value || 0; });
+  box.querySelector('[data-cancel]').onclick = done;
+  box.querySelector('[data-add]').onclick = () => {
+    let n = 0;
+    box.querySelectorAll('[data-pk]').forEach(cb => {
+      if (!cb.checked) return; const it = items[+cb.dataset.pk]; const k = it.kcal0 ? it.kcal / it.kcal0 : 1;
+      state.foods.push({ id: uid(), date: day, name: `${it.name} (${it.portion})`, kcal: Math.round(it.kcal),
+        p: Math.round(it.protein_g * k), c: Math.round(it.carbs_g * k), f: Math.round(it.fat_g * k), fi: Math.round((it.fiber_g || 0) * k), src: from }); n++;
+    });
+    persist(); done(); msg('photoMsg', `Added ${n} item${n === 1 ? '' : 's'} from your ${from}.`); render();
+  };
+}
+// ---- voice logging: talk (or type) -> Claude lists the foods -> check -> add. Talk again to correct or add. ----
+let V = null, mic = null, voiceRun = 0, voicePrev = null;
+import('./voice.js').then(m => { V = m; });   // loaded early: the mic must start directly inside the tap
+function voiceIdle(text) { mic = null; $('voiceTalk').textContent = $('voiceText').value.trim() ? '🎤 Say more' : '🎤 Talk'; $('voiceTalk').classList.remove('live'); $('voiceGo').disabled = false; if (text != null) $('voiceMsg').textContent = text; }
+function voiceClose() {
+  voiceRun++; if (mic) mic.cancel(); V?.say(''); voicePrev = null;
+  $('voiceText').value = ''; $('voiceOut').innerHTML = ''; voiceIdle(''); $('voiceBox').hidden = true;
+}
+function voiceTalk() {
+  if (mic) { mic.stop(); return; }
+  if (!V?.canListen()) { voiceIdle('Tap the box and use the microphone on your keyboard, or type.'); $('voiceText').focus(); return; }
+  V.say(''); V.unlock(); voiceRun++;   // a new recording replaces an answer still on its way
+  const before = $('voiceText').value.trim(); let heard = false;
+  try {
+    mic = V.listen({
+      onText: t => { heard = !!t; $('voiceText').value = [before, t].filter(Boolean).join('\n'); $('voiceText').scrollTop = 1e6; },
+      onEnd: err => { voiceIdle(err); if (heard && !err) voiceAsk(); },
+    });
+  } catch { voiceIdle('Voice didn’t start. Tap Talk again.'); return; }
+  $('voiceTalk').textContent = '⏹ Done talking'; $('voiceTalk').classList.add('live'); $('voiceGo').disabled = true;
+  $('voiceMsg').textContent = 'Listening… say what you ate and how much.';
+}
+async function voiceAsk() {
+  const said = $('voiceText').value.trim();
+  if (!said) { $('voiceMsg').textContent = 'Say or type what you ate first.'; return; }
+  const today0 = { eaten: dayFood(state, day).kcal, goal: dailyGoal(state, today()), own: state.profile.kcalGoal > 0, day: day === today() ? 'today' : 'that day' };
+  const run = ++voiceRun; $('voiceGo').disabled = true;
+  $('voiceMsg').innerHTML = '<span class="spin"></span> Working out the calories…';
+  try {
+    const P = await photoMod(); const ai = P.aiSettings();
+    const res = await P.analyzeMeal(said, { key: ai.key, model: ai.model || P.AI_MODELS[0][0] }, voicePrev, today0);
+    if (run !== voiceRun) return;
+    voicePrev = res.items;
+    const talk = mealSpeech(res, today0); voiceIdle(talk); V?.say(talk);
+    if (res.items.length) showEstimate($('voiceOut'), res, { head: '', from: 'voice log', done: voiceClose });
+    else $('voiceOut').innerHTML = '';
+  } catch (err) { if (run === voiceRun) voiceIdle(err.message); }
+}
+$('voiceOpen').onclick = () => {
+  if (!$('voiceBox').hidden) { voiceClose(); return; }
+  clearSearch(); $('plateBox').hidden = true; $('photoMsg').textContent = '';
+  let key = false; try { key = !!JSON.parse(localStorage.getItem('bodyforecast.ai'))?.key; } catch { /* none */ }
+  if (!key) { msg('photoMsg', 'To log by voice, add your Claude API key in Profile → Photo + Voice AI.', true); return; }
+  $('voiceBox').hidden = false; voiceTalk();
+};
+$('voiceTalk').onclick = voiceTalk;
+$('voiceGo').onclick = () => { V?.unlock(); voiceAsk(); };
+$('voiceClose').onclick = voiceClose;
+// Photo + Voice AI settings (Profile). The key is kept in its own storage slot, never in backups.
 async function fillAi() {
   const P = await photoMod(); const ai = P.aiSettings();
   $('aiModel').innerHTML = P.AI_MODELS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
@@ -317,7 +369,7 @@ $('videoFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const V = await import('./video.js'); const P = await photoMod();
   const box = $('vidBox'); box.hidden = true;
-  if (!P.aiSettings().key) { msg('vidMsg', 'Add your Claude API key in Profile → Photo AI first (the same key works for videos).', true); return; }
+  if (!P.aiSettings().key) { msg('vidMsg', 'Add your Claude API key in Profile → Photo + Voice AI first (the same key works for videos).', true); return; }
   const bar = $('vidProg'); bar.hidden = false; const fill = bar.firstElementChild; fill.style.width = '0%';
   msg('vidMsg', 'Watching the video and counting reps…');
   try {
@@ -385,7 +437,7 @@ document.querySelectorAll('[data-units]').forEach(b => b.onclick = () => { readP
 function fillProfile() {
   const p = state.profile;
   $('pSex').value = p.sex; $('pAge').value = p.age ?? ''; $('pLife').value = String(p.lifestyle || 1.2); $('pLift').value = p.liftExp || 'new';
-  $('pBF').value = p.bodyFatPct ?? '';
+  $('pBF').value = p.bodyFatPct ?? ''; $('pGoal').value = p.kcalGoal ?? '';
   if (p.heightCm) { const inch = cmToIn(p.heightCm); $('pFt').value = Math.floor(inch / 12); $('pIn').value = Math.round((inch % 12) * 10) / 10; $('pCm').value = Math.round(p.heightCm); }
   $('pW').value = p.weightKg ? (imperial() ? kgToLb(p.weightKg) : p.weightKg).toFixed(1) : '';
   document.querySelectorAll('.wu').forEach(e => e.textContent = imperial() ? 'lb' : 'kg');
@@ -402,7 +454,7 @@ function fillProfile() {
 function readProfile() {
   const p = state.profile;
   p.sex = $('pSex').value; p.age = +$('pAge').value || null; p.lifestyle = +$('pLife').value || 1.2; p.liftExp = $('pLift').value;
-  p.bodyFatPct = +$('pBF').value || null;
+  p.bodyFatPct = +$('pBF').value || null; p.kcalGoal = +$('pGoal').value || null;
   if (imperial()) { const inch = (+$('pFt').value || 0) * 12 + (+$('pIn').value || 0); p.heightCm = inch ? inToCm(inch) : null; }
   else p.heightCm = +$('pCm').value || null;
   const w = +$('pW').value; p.weightKg = w ? (imperial() ? lbToKg(w) : w) : null;

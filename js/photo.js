@@ -92,25 +92,56 @@ const SCHEMA = {
     note: { type: 'string', description: 'One short sentence: anything uncertain (hidden oil, sauce, portion size). Empty if none.' },
     items: { type: 'array', items: {
       type: 'object', additionalProperties: false,
-      required: ['name', 'portion', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'confidence'],
+      required: ['name', 'portion', 'kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g', 'confidence'],
       properties: {
         name: { type: 'string', description: 'Short food name, e.g. "Grilled chicken breast"' },
         portion: { type: 'string', description: 'Estimated amount in US units with grams, e.g. "1 cup (160 g)"' },
-        kcal: { type: 'number' }, protein_g: { type: 'number' }, carbs_g: { type: 'number' }, fat_g: { type: 'number' },
+        kcal: { type: 'number' }, protein_g: { type: 'number' }, carbs_g: { type: 'number' }, fat_g: { type: 'number' }, fiber_g: { type: 'number' },
         confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
       } } },
   },
 };
 const PROMPT = `This is a photo of food someone is about to eat. List each separate food or drink you can see,
-with your best estimate of the portion shown and its calories, protein, carbs and fat for that portion.
+with your best estimate of the portion shown and its calories, protein, carbs, fat and fiber for that portion.
 Use reference objects (plate, cutlery, hands, cans) to judge size. Include visible sauces, dressings and drinks.
 If it is a packaged product with a readable label, use the label. If there is no food in the photo, return an empty list
 and say so in the note. Round calories to the nearest 5 and grams to whole numbers.`;
 
-export async function analyzePlate(img, { key, model }) {
-  if (!key) throw new Error('Add your Claude API key in Profile → Photo AI first.');
-  const c = toCanvas(img, 1024);
-  const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+export async function analyzePlate(img, opts) {
+  const b64 = toCanvas(img, 1024).toDataURL('image/jpeg', 0.85).split(',')[1];
+  return askFood([
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+    { type: 'text', text: PROMPT },
+  ], SCHEMA, opts);
+}
+
+// ---------- spoken (or typed) meal -> Claude ----------
+const MEAL_SCHEMA = { ...SCHEMA, required: ['items', 'note', 'reply', 'suggestion', 'question'], properties: { ...SCHEMA.properties,
+  reply: { type: 'string', description: 'Said out loud: repeat back what they ate in one short friendly sentence, with the amounts used. No calorie or macro numbers (the app adds those).' },
+  suggestion: { type: 'string', description: 'Said out loud after the app says how many calories are left: one short, specific suggestion. No calorie or macro numbers.' },
+  question: { type: 'string', description: 'One short question about the unclear amount that changes the calories most. Empty if nothing important is unclear.' } } };
+const MEAL_PROMPT = `Someone is telling a food log what they ate. The text comes from speech recognition, so expect filler words,
+misheard words and no punctuation. List each separate food or drink they ate, with calories, protein, carbs, fat and fiber for the whole amount eaten.
+- Use the amounts they give. If an amount is missing or vague ("a handful of cheese", "a pack of ground beef"), assume a typical US
+  amount, put the assumed amount in "portion", set confidence to medium or low, and mention the biggest assumption in the note.
+- Include cooking fat (butter, oil), cheese, sauces and drinks as their own items.
+- Leave out things with almost no calories, like salt, pepper, dry spices, water.
+- If they correct themselves, use the correction. If they only ate part of something, count only that part.
+- If no food is mentioned, return an empty list, say so in the reply and leave the suggestion empty.
+- Suggestion: one food that fits what is left of the day's calories after this meal and fills a gap (often fiber or protein),
+  like "an apple would fit nicely". If little or nothing is left, be kind: suggest something light if they get hungry. Never tell them to skip meals.
+Round calories to the nearest 5 and grams to whole numbers.`;
+// prev = the foods already worked out from an earlier, shorter version of the same text (so unchanged foods keep their numbers).
+// today = { eaten, goal } in kcal, before this meal; goal is null when unknown.
+export async function analyzeMeal(said, opts, prev = null, today = null) {
+  let text = `${MEAL_PROMPT}\n\nWhat they said:\n<said>\n${said}\n</said>`;
+  if (today) text += `\n\nCalories eaten earlier that day, not counting this meal: ${Math.round(today.eaten)}. Calories to aim for that day: ${today.goal ? Math.round(today.goal) : 'unknown'}.`;
+  if (prev && prev.length) text += `\n\nYour list from before they added to or changed the text. Keep the same numbers for foods that did not change, and return the full updated list:\n${JSON.stringify(prev)}`;
+  return askFood([{ type: 'text', text }], MEAL_SCHEMA, opts);
+}
+
+async function askFood(content, schema, { key, model }) {
+  if (!key) throw new Error('Add your Claude API key in Profile → Photo + Voice AI first.');
   const opus = /opus/.test(model);
   const headers = {
     'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21',
@@ -118,11 +149,8 @@ export async function analyzePlate(img, { key, model }) {
   };
   const body = {
     model, max_tokens: 16000,
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-    messages: [{ role: 'user', content: [
-      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
-      { type: 'text', text: PROMPT },
-    ] }],
+    output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+    messages: [{ role: 'user', content }],
   };
   if (opus) { headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; body.fallbacks = 'default'; }
   let r;
@@ -131,12 +159,12 @@ export async function analyzePlate(img, { key, model }) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const msg = (j.error && j.error.message) || r.statusText;
-    if (r.status === 401) throw new Error('Claude says the API key is not valid. Check it in Profile → Photo AI.');
+    if (r.status === 401) throw new Error('Claude says the API key is not valid. Check it in Profile → Photo + Voice AI.');
     if (r.status === 402 || /credit|billing/i.test(msg)) throw new Error('Your Claude account needs credit (console.anthropic.com → Billing).');
     if (r.status === 429 || r.status === 529) throw new Error('Claude is busy right now — try again in a minute.');
     throw new Error('Claude error: ' + msg);
   }
-  if (j.stop_reason === 'refusal') throw new Error('Claude could not analyze this photo. Try another photo, or search instead.');
+  if (j.stop_reason === 'refusal') throw new Error('Claude could not work this one out. Try again, or search instead.');
   if (j.stop_reason === 'max_tokens') throw new Error('The answer was cut off — try again.');
   const text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   let out; try { out = JSON.parse(text); } catch { throw new Error('Claude sent an answer the app could not read — try again.'); }

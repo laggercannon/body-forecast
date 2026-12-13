@@ -139,3 +139,9 @@ code { background: #0d1220; padding: 1px 5px; border-radius: 5px; font-size: 13p
 .setgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; } .setgrid label { font-size: 13px; color: var(--mute); }
 button.link { background: none; border: 0; color: var(--acc); padding: 6px 0; font-weight: 600; cursor: pointer; }
 .setrow .del { background: none; border: 0; color: var(--mute); font-size: 16px; padding: 4px; }
+#voiceOpen { margin-top: 10px; }
+#voiceText { font-family: inherit; font-size: 16px; }
+#voiceMsg { margin: 10px 0 4px; }
+#voiceGo { margin-top: 8px; width: 100%; }
+#voiceTalk { flex: 1; }
+#voiceTalk.live { background: #e0455a; border-color: #e0455a; color: #fff; }
