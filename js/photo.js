@@ -135,7 +135,7 @@ Round calories to the nearest 5 and grams to whole numbers.`;
 // today = { eaten, goal } in kcal, before this meal; goal is null when unknown.
 export async function analyzeMeal(said, opts, prev = null, today = null) {
   let text = `${MEAL_PROMPT}\n\nWhat they said:\n<said>\n${said}\n</said>`;
-  if (today) text += `\n\nCalories eaten earlier that day, not counting this meal: ${Math.round(today.eaten)}. Calories to aim for that day: ${today.goal ? Math.round(today.goal) : 'unknown'}.`;
+  if (today) text += `\n\nCalories eaten earlier that day, not counting this meal: ${Math.round(today.eaten)}. Calories to aim for that day: ${today.goal ? Math.round(today.goal) : 'unknown'}.${today.about ? `\n${today.about}\nProtein eaten earlier that day: ${Math.round(today.protein)} g. Make the suggestion fit this goal.` : ''}`;
   if (prev && prev.length) text += `\n\nYour list from before they added to or changed the text. Keep the same numbers for foods that did not change, and return the full updated list:\n${JSON.stringify(prev)}`;
   return askFood([{ type: 'text', text }], MEAL_SCHEMA, opts);
 }

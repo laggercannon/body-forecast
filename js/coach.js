@@ -41,6 +41,7 @@ Keep going or rest (verdict): look at the whole day and the last 7 days, not onl
 - keep_going: short or easy so far. Say what would go well next, and about how much.
 - Sharp pain, an injury, dizziness or feeling faint: always rest, and say to get it checked if it does not ease. Chest pain, fainting or trouble breathing:
   always rest, and the reason must say to get medical help right now.
+- If a goal is given, fit your advice on what to train next and what to eat to it.
 - Only use facts given here. Do not invent sleep or past workouts. If the history is empty, go by today only.
 Drink and eat (refuel): match it to what they did.
 - Under about an hour and not very sweaty: water is enough. Over an hour, hot, or very sweaty: water plus electrolytes. Say to sip it over the next hours, never to force down a lot at once.
@@ -67,8 +68,8 @@ export function coachContext(state, day, now = new Date()) {
 }
 
 // prev = items from an earlier, shorter version of the same text.
-export async function analyzeWorkoutTalk(said, opts, state, day, prev = null) {
-  let text = `${PROMPT}\n\nExercise names in the app:\n${EXERCISES.map(e => e.name).join(', ')}\n\nTheir data:\n${coachContext(state, day)}\n\nWhat they said:\n<said>\n${said}\n</said>`;
+export async function analyzeWorkoutTalk(said, opts, state, day, prev = null, goalText = '') {
+  let text = `${PROMPT}\n\nExercise names in the app:\n${EXERCISES.map(e => e.name).join(', ')}\n\n${goalText ? goalText + '\n\n' : ''}Their data:\n${coachContext(state, day)}\n\nWhat they said:\n<said>\n${said}\n</said>`;
   if (prev && prev.length) text += `\n\nYour list from before they added to or changed the text. Keep what did not change, and return the full updated list:\n${JSON.stringify(prev)}`;
   return askFood([{ type: 'text', text }], SCHEMA, opts);
 }

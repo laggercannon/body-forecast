@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=17">
+<link rel="stylesheet" href="css/app.css?v=19">
 </head>
 <body>
 <header class="top">
@@ -29,6 +29,7 @@
   <!-- FOOD -->
   <section id="tab-food" class="tab">
     <div class="card totals" id="foodTotals"></div>
+    <p class="card" id="foodLeft" hidden></p>
     <form class="card" id="quickFood" autocomplete="off">
       <label class="lbl" for="quickLine">Search a food — or type it yourself with calories</label>
       <div class="row">
@@ -74,7 +75,7 @@
         <div id="wvOut"></div>
       </div>
       <p class="hint">Logs your workout, then tells you to keep going or rest, and what to eat or drink. It sends Claude your words, your last 7 days of
-        workouts, sleep and resting heart rate, and your food totals for the day.</p>
+        workouts, sleep and resting heart rate, your food totals for the day, and your goal.</p>
     </div>
     <div class="card">
       <label class="filebtn primary wide">🎥 Video of my workout<input type="file" id="videoFile" accept="video/*"></label>
@@ -102,6 +103,7 @@
     <div class="card" id="fcNeeds" hidden></div>
     <div id="fcBody">
       <div class="card stats" id="fcStats"></div>
+      <div class="card" id="fcGoal" hidden></div>
       <div class="card viewer">
         <div class="views">
           <figure><figcaption>Now</figcaption><canvas id="cvNow"></canvas><div class="vlabel" id="lblNow"></div></figure>
@@ -136,6 +138,32 @@
       <div class="card"><h2>Projection</h2><table class="proj" id="fcTable"></table></div>
       <p class="note">Rough estimate, not medical advice. It assumes you keep eating and moving exactly like the last 7 logged days. Uses Mifflin-St Jeor resting burn, about 7,700 kcal per kg, and a fat/lean split (Forbes). Lifting (strength workouts in the last 4 weeks), protein and your experience decide how much muscle you keep and build. Real bodies also shift water weight day to day. The 3D figure is a general human shape, not a scan of you. The further ahead you look, the rougher the guess.</p>
     </div>
+  </section>
+
+  <!-- GOAL -->
+  <section id="tab-goal" class="tab">
+    <div class="card" id="goalPlan" hidden></div>
+    <div class="card" id="ideaCard" hidden>
+      <h2>What should I do next?</h2>
+      <div class="row photo-row"><button type="button" class="primary" id="ideaMeal" style="flex:1">🍽️ What to eat</button><button type="button" class="primary" id="ideaTrain" style="flex:1">🏋️ What to train</button></div>
+      <div id="ideaMsg" class="result" role="status"></div>
+      <div id="ideaOut"></div>
+      <p class="hint">Uses your Claude key. It sends Claude your goal, your weight and body fat, your last 7 days of workouts, sleep and resting heart rate, and the foods you logged.</p>
+    </div>
+    <form class="card" id="goalForm" autocomplete="off">
+      <h2>My goal</h2>
+      <div class="field"><span>Goal weight (<i class="wu">lb</i>)</span><input id="gW" type="number" inputmode="decimal" step="0.1" min="0"></div>
+      <div class="field"><span>Goal body fat % <small>(optional)</small></span><input id="gBF" type="number" inputmode="decimal" step="0.1" min="0"></div>
+      <div class="field"><span>How fast</span>
+        <select id="gPace"><option value="easy">Easy — slower, more food</option><option value="steady">Steady — good for most people</option><option value="fast">Faster — harder to stick to</option></select></div>
+      <div class="field"><span>Workout days a week</span>
+        <select id="gDays"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+      <div class="field"><span>Where I work out</span>
+        <select id="gPlace"><option value="gym">Gym</option><option value="home">Home</option><option value="both">Both</option></select></div>
+      <div class="field"><span>Foods I don’t eat or I’m allergic to</span><input id="gAvoid" type="text" maxlength="200" placeholder="leave empty if none"></div>
+      <button class="primary wide">Save my goal</button>
+      <div id="goalMsg" class="result" role="status"></div>
+    </form>
   </section>
 
   <!-- IMPORT -->
@@ -199,7 +227,7 @@ date,type,minutes,kcal
       <div class="field met"><span>Height (cm)</span><input id="pCm" type="number" inputmode="decimal"></div>
       <div class="field"><span>Weight (<i class="wu">lb</i>)</span><input id="pW" type="number" inputmode="decimal" step="0.1"></div>
       <div class="field"><span>Body fat % <small>(optional)</small></span><input id="pBF" type="number" inputmode="decimal" step="0.1" placeholder="leave empty to estimate"></div>
-      <div class="field"><span>Daily calorie goal <small>(optional)</small></span><input id="pGoal" type="number" inputmode="numeric" step="10" min="0" placeholder="leave empty to use what you burn"></div>
+      <div class="field"><span>Daily calorie goal <small>(optional)</small></span><input id="pGoal" type="number" inputmode="numeric" step="10" min="0" placeholder="leave empty to use your Goal plan"></div>
       <div class="field"><span>Days without Watch data</span>
         <select id="pLife">
           <option value="1.2">Mostly sitting</option><option value="1.3">Some walking</option><option value="1.45">On my feet a lot</option>
@@ -242,6 +270,7 @@ date,type,minutes,kcal
   <button data-tab="food">🍽️<span>Food</span></button>
   <button data-tab="move">🏃<span>Workouts</span></button>
   <button data-tab="forecast">🧍<span>Forecast</span></button>
+  <button data-tab="goal">🎯<span>Goal</span></button>
   <button data-tab="import">⌚<span>Import</span></button>
   <button data-tab="profile">👤<span>Profile</span></button>
 </nav>

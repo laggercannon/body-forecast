@@ -49,10 +49,46 @@ export function dayFood(state, date) {
   return t;
 }
 
-// Calories to aim for in a day: the user's own goal, else about what they burn (stay the same weight). null = profile not filled in.
+// ---- goal ----
+// Share of body weight to lose or gain per week. Losing is capped at 0.9 kg (2 lb) a week.
+export const PACES = { easy: { lose: 0.0035, gain: 0.00125 }, steady: { lose: 0.005, gain: 0.0025 }, fast: { lose: 0.0075, gain: 0.004 } };
+const MIN_KCAL = { male: 1500, female: 1200 };
+// Turns state.goal { weightKg, bfPct, pace, days } into daily targets. null = no goal set or profile not filled in.
+// blocked = a goal the app should not make a calorie plan for.
+export function goalPlan(state, today) {
+  const p = state.profile, g = state.goal || {};
+  if (!(p.weightKg && p.heightCm && p.age) || !(g.weightKg > 0 || g.bfPct > 0)) return null;
+  const bf0 = bodyFatOf(p), lean0 = p.weightKg * (1 - bf0 / 100);
+  const weightKg = g.weightKg > 0 ? g.weightKg : lean0 / (1 - g.bfPct / 100);   // only body fat given: keep the muscle, lose or gain fat
+  const diff = weightKg - p.weightKg, bfPct = g.bfPct > 0 ? g.bfPct : null;
+  const r = { weightKg, bfPct, diff, days: +g.days || 3, protein: Math.round(2 * lean0 / 5) * 5, blocked: null, capped: false, weeks: null };
+  if (bfPct) { r.lean = weightKg * (1 - bfPct / 100) - lean0; r.fat = weightKg * bfPct / 100 - p.weightKg * bf0 / 100; }
+  if (p.age < 18) r.blocked = 'young';
+  else if (weightKg / Math.pow(p.heightCm / 100, 2) < 18.5) r.blocked = 'thin';
+  else if (bfPct && bfPct < (p.sex === 'female' ? 14 : 6)) r.blocked = 'lean';
+  if (r.blocked) return r;
+  const wb = weeklyBalance(state, today), burn = wb ? wb.burn : bmr(p) * (+p.lifestyle || 1.2);
+  const pace = PACES[g.pace] || PACES.steady;
+  r.mode = Math.abs(diff) >= 0.7 ? (diff < 0 ? 'lose' : 'gain') : bfPct && bfPct < bf0 - 1 ? 'recomp' : 'keep';
+  const perWeek = r.mode === 'lose' ? -Math.min(0.9, pace.lose * p.weightKg) : r.mode === 'gain' ? pace.gain * p.weightKg : 0;
+  const want = burn + (r.mode === 'recomp' ? -200 : perWeek * KCAL_PER_KG / 7), floor = MIN_KCAL[p.sex] || 1500;
+  r.kcal = Math.round(Math.max(want, floor) / 10) * 10; r.capped = want < floor; r.burn = burn;
+  const real = (r.kcal - burn) * 7 / KCAL_PER_KG;   // kg per week at that target
+  if (r.mode === 'lose' && real < -0.05 || r.mode === 'gain' && real > 0.05) { r.perWeek = real; r.weeks = diff / real; }
+  return r;
+}
+// First day of a forecast that reaches the goal weight. null = not within the forecast.
+export function reachDay(proj, goalKg) {
+  const down = goalKg < proj[0].weightKg, i = proj.findIndex(s => down ? s.weightKg <= goalKg : s.weightKg >= goalKg);
+  return i < 0 ? null : i;
+}
+
+// Calories to aim for in a day: the number typed in Profile, else the goal plan, else about what they burn (stay the same weight). null = profile not filled in.
 export function dailyGoal(state, today) {
   const p = state.profile;
   if (p.kcalGoal > 0) return p.kcalGoal;
+  const plan = goalPlan(state, today);
+  if (plan && plan.kcal) return plan.kcal;
   if (!(p.weightKg && p.heightCm && p.age)) return null;
   const wb = weeklyBalance(state, today);
   return Math.round((wb ? wb.burn : bmr(p) * (+p.lifestyle || 1.2)) / 10) * 10;

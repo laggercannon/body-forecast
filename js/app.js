@@ -1,4 +1,4 @@
-import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf, parseFoodLine, dailyGoal, mealSpeech,
+import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf, parseFoodLine, dailyGoal, mealSpeech, goalPlan, reachDay,
   kgToLb, lbToKg, cmToIn, inToCm } from './model.js';
 import { load, save, uid, emptyState, mergeHealth } from './store.js';
 import { importHealthExport, parseShortcutText } from './health.js';
@@ -24,6 +24,7 @@ function showTab(t) {
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + t));
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('daynav').style.visibility = (t === 'food' || t === 'move') ? 'visible' : 'hidden';
+  if (t === 'goal') fillGoal();
   render();
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -240,7 +241,8 @@ makeVoice('voice', {
   needKey: 'To log by voice, add your Claude API key in Profile → Photo + Voice AI.',
   opened: () => { clearSearch(); $('plateBox').hidden = true; $('photoMsg').textContent = ''; },
   ask: async (said, opts, prev) => {
-    const ctx = { eaten: dayFood(state, day).kcal, goal: dailyGoal(state, today()), own: state.profile.kcalGoal > 0, day: day === today() ? 'today' : 'that day' };
+    const ctx = { eaten: dayFood(state, day).kcal, goal: dailyGoal(state, today()), own: state.profile.kcalGoal > 0 || !!goalPlan(state, today())?.kcal, day: day === today() ? 'today' : 'that day',
+      protein: dayFood(state, day).p, about: (await import('./goal.js')).goalText(state, today()) };
     const res = await (await photoMod()).analyzeMeal(said, opts, prev, ctx);
     return { items: res.items, speech: mealSpeech(res, ctx), show: (box, done) => showEstimate(box, res, { head: '', from: 'voice log', done }) };
   },
@@ -251,7 +253,7 @@ makeVoice('wv', {
   opened: () => { $('wvNote').textContent = ''; },
   ask: async (said, opts, prev) => {
     const C = await import('./coach.js'), on = day;
-    const res = await C.analyzeWorkoutTalk(said, opts, state, on, prev);
+    const res = await C.analyzeWorkoutTalk(said, opts, state, on, prev, (await import('./goal.js')).goalText(state, today()));
     const list = res.items.map(it => C.toWorkout(it, state.profile)), kcal = list.reduce((s, w) => s + w.kcal, 0);
     return { items: res.items, speech: C.workoutSpeech(res, kcal, on === today()), show: (box, done) => showWorkouts(box, res, list, on, done) };
   },
@@ -309,6 +311,12 @@ function renderFood() {
   const t = dayFood(state, day);
   $('foodTotals').innerHTML = `<div><b>${r0(t.kcal)}</b><span>kcal</span></div><div><b>${r0(t.p)}</b><span>protein g</span></div>
     <div><b>${r0(t.c)}</b><span>carbs g</span></div><div><b>${r0(t.f)}</b><span>fat g</span></div>`;
+  const aim = dailyGoal(state, today()), plan = goalPlan(state, today());
+  $('foodLeft').hidden = !(plan && plan.kcal);
+  if (plan && plan.kcal) {
+    const k = aim - t.kcal, p = plan.protein - t.p;
+    $('foodLeft').innerHTML = `🎯 ${k >= 0 ? `<b>${r0(k)}</b> calories left` : `<b>${r0(-k)}</b> calories over`} of ${r0(aim)} · ${p > 0 ? `<b>${r0(p)} g</b> protein to go` : 'protein goal reached ✓'}`;
+  }
   const items = state.foods.filter(f => f.date === day);
   $('foodList').innerHTML = items.length ? items.map(f => `<li><div class="name">${esc(f.name)}<small>${r0(f.p)}p · ${r0(f.c)}c · ${r0(f.f)}f</small></div>
     <span class="kcal">${r0(f.kcal)}</span><button class="del" data-del-food="${f.id}" aria-label="Delete">✕</button></li>`).join('')
@@ -486,6 +494,79 @@ function renderMove() {
     state.workouts = state.workouts.filter(w => w.id !== b.dataset.delW); if (state.coach) delete state.coach[day]; persist(); render();
   });
 }
+
+// ---------------- goal ----------------
+function fillGoal() {
+  const g = state.goal || {};
+  $('gW').value = g.weightKg ? +(imperial() ? kgToLb(g.weightKg) : g.weightKg).toFixed(1) : ''; $('gBF').value = g.bfPct ?? '';
+  $('gPace').value = g.pace || 'steady'; $('gDays').value = String(g.days || 3); $('gPlace').value = g.place || 'gym'; $('gAvoid').value = g.avoid || '';
+  $('goalMsg').textContent = '';
+}
+$('goalForm').onsubmit = e => {
+  e.preventDefault();
+  const old = state.goal || {}, w = +$('gW').value, kg = w > 0 ? (imperial() ? lbToKg(w) : w) : null, bf = +$('gBF').value || null;
+  if (bf && (bf < 3 || bf > 60)) { msg('goalMsg', 'Body fat should be a number between 3 and 60.', true); return; }
+  const same = Math.abs((old.weightKg || 0) - (kg || 0)) < 0.05 && (old.bfPct || null) === bf && old.startKg;
+  state.goal = { weightKg: kg, bfPct: bf, pace: $('gPace').value, days: +$('gDays').value, place: $('gPlace').value, avoid: $('gAvoid').value.trim(),
+    startKg: same ? old.startKg : state.profile.weightKg, startDate: same ? old.startDate : today() };
+  persist(); $('ideaOut').innerHTML = ''; render();
+  msg('goalMsg', kg || bf ? 'Saved. Your food, workout and forecast advice now follows this goal.' : 'Saved, but add a goal weight or body fat to get a plan.', !(kg || bf));
+};
+const inWeeks = w => w < 8 ? `${Math.max(1, Math.round(w))} week${Math.round(w) > 1 ? 's' : ''}` : `${Math.round(w / 4.345)} months`;
+const monthOf = days => { const d = new Date(); d.setDate(d.getDate() + Math.round(days)); return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }); };
+const absW = kg => fmtW(Math.abs(kg));
+const goalName = plan => `${fmtW(plan.weightKg)}${plan.bfPct ? ` at ${plan.bfPct}% body fat` : ''}`;
+// "Keep living like the last 7 logged days" compared with the goal.
+function goalTrack(plan) {
+  const b = weeklyBalance(state, today()); if (!b) return 'Log your food for a few days and I’ll tell you if you’re on track.';
+  const f = forecast(state.profile, b, 365);
+  if (plan.mode !== 'lose' && plan.mode !== 'gain') return `If you keep going like your last 7 logged days, you’d be ${fmtW(f[90].weightKg)} at ${f[90].bfPct.toFixed(1)}% in 3 months.`;
+  const d = reachDay(f, plan.weightKg);
+  return d != null ? `If you keep going like your last 7 logged days, you’d reach ${fmtW(plan.weightKg)} around <b>${monthOf(d)}</b>, at about ${f[d].bfPct.toFixed(0)}% body fat.`
+    : `If you keep going like your last 7 logged days, you would <b>not</b> reach ${fmtW(plan.weightKg)} within a year. You’d be at ${fmtW(f[365].weightKg)}.`;
+}
+function renderGoal() {
+  const p = state.profile, g = state.goal || {}, plan = goalPlan(state, today()), box = $('goalPlan');
+  const has = g.weightKg > 0 || g.bfPct > 0;
+  box.hidden = !has; $('ideaCard').hidden = !has;
+  if (!has) return;
+  if (!plan) { box.innerHTML = '<h2>Your plan</h2><p>Fill in your age, height and weight in <b>Profile</b> first, then your plan shows here.</p>'; $('ideaCard').hidden = true; return; }
+  if (plan.blocked) {
+    box.innerHTML = `<h2>Your plan</h2><p>${{ young: 'You’re under 18, so the app won’t set calorie targets. You’re still growing. A doctor can help you pick a safe goal.',
+      thin: 'That weight is under the healthy range for your height, so the app won’t make a plan for it. Try a higher number.',
+      lean: 'That body fat is too low to be healthy, so the app won’t make a plan for it. Try a higher number.' }[plan.blocked]}</p>`; return;
+  }
+  const own = p.kcalGoal > 0, done = g.startKg && Math.abs(g.startKg - plan.weightKg) > 0.5 ? Math.max(0, Math.min(1, (g.startKg - p.weightKg) / (g.startKg - plan.weightKg))) : null;
+  const week = Array.from({ length: 7 }, (_, i) => addDays(today(), -i)), trained = week.filter(d => state.workouts.some(w => w.date === d)).length;
+  const muscle = plan.lean == null ? '' : Math.abs(plan.lean) < 1.5 ? ' Your muscle stays about the same, so lifting and protein matter.'
+    : plan.lean > 0 ? ` You’d also need about ${absW(plan.lean)} of new muscle, and that can take longer than the date below.` : '';
+  const what = { lose: `Lose ${absW(plan.diff)}${plan.lean == null ? '' : Math.abs(plan.lean) < 1.5 ? ', nearly all of it fat' : `. That’s about ${absW(plan.fat)} of fat`}.${muscle}`, gain: `Gain ${absW(plan.diff)}, slowly, so more of it is muscle.${muscle}`,
+    recomp: `Stay near this weight, but swap fat for muscle. This is slow, so think in months.${muscle}`, keep: 'You’re at your goal. The plan is to stay here.' }[plan.mode];
+  box.innerHTML = `<h2>Your plan</h2><p><b>🎯 ${goalName(plan)}</b><br>${what}</p>
+    ${done != null ? `<div class="progress"><div style="width:${Math.round(done * 100)}%"></div></div><p class="hint">${Math.round(done * 100)}% there. Started at ${fmtW(g.startKg)}, now ${fmtW(p.weightKg)}. Update your weight in Profile to move this.</p>` : ''}
+    <div class="totals three" style="margin-top:12px"><div><b>${r0(own ? p.kcalGoal : plan.kcal)}</b><span>calories a day</span></div><div><b>${plan.protein} g</b><span>protein a day</span></div><div><b>${trained} of ${plan.days}</b><span>days trained</span></div></div>
+    ${own ? `<p class="hint">Using the ${r0(p.kcalGoal)} you typed in Profile. This plan would use ${r0(plan.kcal)}. Empty that box in Profile to use the plan.</p>` : ''}
+    ${plan.weeks ? `<p>Eat like this and you’d get to ${fmtW(plan.weightKg)} in about <b>${inWeeks(plan.weeks)}</b> (${monthOf(plan.weeks * 7)}), at about ${absW(plan.perWeek)} a week.</p>` : ''}
+    ${plan.capped ? '<p class="hint">Your pace would mean eating too little, so the plan stops at a safer number and takes longer.</p>' : ''}
+    <p>${goalTrack(plan)}</p><p class="hint">Rough estimates, not medical advice. If you have a health condition, check with a doctor first.</p>`;
+}
+let ideaRun = 0;
+async function idea(kind) {
+  const ai = (await photoMod()).aiSettings(), run = ++ideaRun, btns = [$('ideaMeal'), $('ideaTrain')];
+  $('ideaOut').innerHTML = '';
+  if (!ai.key) { msg('ideaMsg', 'For ideas, add your Claude API key in Profile → Photo + Voice AI.', true); return; }
+  btns.forEach(b => b.disabled = true); msg('ideaMsg', 'Looking at your goal and your day…');
+  try {
+    const P = await photoMod(), res = await (await import('./goal.js')).suggest(kind, { key: ai.key, model: ai.model || P.AI_MODELS[0][0] }, state, today());
+    if (run !== ideaRun) return;
+    msg('ideaMsg', '');
+    $('ideaOut').innerHTML = `<div class="plate"><b>${esc(res.title)}</b><p>${esc(res.why)}</p><ul class="list">${res.items.map(i => `<li><div class="name">${esc(i.name)}<small>${esc(i.detail)}</small></div>
+      ${kind === 'meal' ? `<span class="kcal">${r0(i.kcal)}<small style="display:block;font-weight:400">${r0(i.protein_g)} g protein</small></span>` : ''}</li>`).join('')}</ul><p class="hint">General tips, not medical advice. Check labels if you have an allergy.</p></div>`;
+  } catch (e) { msg('ideaMsg', e.message, true); }
+  finally { btns.forEach(b => b.disabled = false); }
+}
+$('ideaMeal').onclick = () => idea('meal');
+$('ideaTrain').onclick = () => idea('train');
 
 // ---------------- profile ----------------
 function setUnits(u) {
@@ -843,6 +924,10 @@ function renderForecast() {
     <div class="stat big"><b>${wb.liftPerWeek ? `💪 ${+wb.liftPerWeek.toFixed(1)}× / week` : '💪 No lifting'}</b>
       <span>${wb.liftPerWeek ? `lifting (last 4 weeks) → about <strong>${fmtDW(proj[182].leanKg - proj[0].leanKg)}</strong> muscle in 6 months (${fmtDW(proj[365].leanKg - proj[0].leanKg)} in 1 year)${wb.proteinKnown ? ` · protein ${r0(wb.protein)} g/day (aim ~${r0(2 * proj[0].leanKg)})` : ' · log protein to make this more exact'}`
         : 'log strength workouts (lifting, gym) and the forecast adds the muscle you build — and keeps the muscle you’d otherwise lose'}</span></div>`;
+  const plan = goalPlan(state, today());
+  $('fcGoal').innerHTML = !plan ? '<p>🎯 No goal set yet. <button type="button" class="link" id="fcGoalBtn">Set your goal</button></p>' : plan.blocked ? '' : `<h2>🎯 Goal: ${goalName(plan)}</h2><p>${goalTrack(plan)}</p>`;
+  $('fcGoal').hidden = !$('fcGoal').innerHTML;
+  if ($('fcGoalBtn')) $('fcGoalBtn').onclick = () => showTab('goal');
   const rows = [0, 14, 30, 90, 182, 365].map(d => {
     const s = proj[d]; const dw = s.weightKg - proj[0].weightKg;
     return `<tr><td>${d === 0 ? "Now" : d === 182 ? "6 months" : d === 365 ? "1 year" : d + " days"}</td><td>${fmtW(s.weightKg)}</td><td>${d ? `<span class="${dw > 0 ? 'pos' : 'neg'}">${fmtDW(dw)}</span>` : ''}</td>
@@ -856,6 +941,7 @@ function render() {
   if (tab === 'food') renderFood();
   else if (tab === 'move') renderMove();
   else if (tab === 'forecast') renderForecast();
+  else if (tab === 'goal') renderGoal();
   else if (tab === 'profile') { fillProfile(); fillAi(); }
 }
 
