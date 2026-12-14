@@ -56,8 +56,11 @@
       <div class="chips" id="recentFoods"></div>
       <p class="hint small" id="offCredit" hidden>Food search: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (free, open data, ODbL). Check the label — entries are added by volunteers.</p>
     </form>
-    <div class="card"><h2>Water</h2><p id="waterTotal" role="status"></p>
-      <div class="row" id="waterBtns"></div>
+    <div class="card"><h2>Water</h2>
+      <div class="water"><svg viewBox="0 0 64 90" aria-hidden="true"><clipPath id="jugClip"><path d="M17 5h16v9c0 5 12 8 12 18v48a7 7 0 0 1-7 7H12a7 7 0 0 1-7-7V32c0-10 12-13 12-18z"/></clipPath>
+          <g clip-path="url(#jugClip)"><rect id="jugFill" y="14" width="50" height="76"/></g>
+          <path class="jug" d="M17 5h16v9c0 5 12 8 12 18v48a7 7 0 0 1-7 7H12a7 7 0 0 1-7-7V32c0-10 12-13 12-18zM45 36h7a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6h-7"/><path class="jug" d="M15 5h20"/></svg>
+        <div><p id="waterTotal" role="status"></p><div class="row" id="waterBtns"></div></div></div>
       <p class="hint" id="waterHint"></p></div>
     <div class="card"><h2>Eaten this day</h2><ul class="list" id="foodList"></ul></div>
   </section>

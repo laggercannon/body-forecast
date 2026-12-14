@@ -309,12 +309,14 @@ function recentFoods(limit = 10) {
 }
 function renderWater() {
   const OZ = 29.5735, oz = imperial(), amt = ml => oz ? `${r0(ml / OZ)} oz` : `${r0(ml)} ml`, glass = oz ? 8 * OZ : 250;
-  const ml = state.water[day] || 0;
-  $('waterTotal').innerHTML = `<b>${amt(ml)}</b> this day`;
+  // National Academies total-water intake (3.7 L men, 2.7 L women) minus the ~20% that comes from food
+  const f = state.profile.sex === 'female', aim = oz ? (f ? 75 : 100) * OZ : f ? 2200 : 3000;
+  const ml = state.water[day] || 0, left = Math.max(0, aim - ml);
+  $('jugFill').style.transform = `translateY(${(ml >= aim ? 1 : ml / aim) * 76}px)`;   // full jug in the morning, empty when done
+  $('waterTotal').innerHTML = `<b>${left >= 1 ? `${amt(left)} left` : 'All done'}</b><span>${amt(ml)} of ${amt(aim)} drunk</span>`;
   $('waterBtns').innerHTML = `<button type="button" data-water="${glass}">+ Glass (${amt(glass)})</button>
     <button type="button" data-water="500">+ Bottle (${amt(500)})</button><button type="button" data-water="${-glass}"${ml ? '' : ' disabled'}>− ${amt(glass)}</button>`;
-  // National Academies total-water intake (3.7 L men, 2.7 L women) minus the ~20% that comes from food
-  $('waterHint').textContent = `A common guide is about ${state.profile.sex === 'female' ? (oz ? '75 oz' : '2.2 liters') : (oz ? '100 oz' : '3 liters')} of drinks a day. You need more when it is hot or you sweat a lot.`;
+  $('waterHint').textContent = `${amt(aim)} of drinks a day is a common guide, not a must. You need more when it is hot or you sweat a lot.`;
   document.querySelectorAll('[data-water]').forEach(b => b.onclick = () => { addWater(state, day, +b.dataset.water); persist(); renderWater(); });
 }
 function renderFood() {
