@@ -154,6 +154,7 @@ export async function shapeRatios(metricsNow, metricsFuture) {
     bands: TORSO_BANDS.map((t, i) => ({ t, x: r(a.band[i].x, b.band[i].x), zf: r(a.band[i].zf, b.band[i].zf), zb: r(a.band[i].zb, b.band[i].zb) })),
     limb: Object.fromEntries(Object.keys(a.limb).map(k => [k, r(a.limb[k], b.limb[k])])),
     face: r(a.face.x / a.face.n, b.face.x / b.face.n),
+    look: { bf0: metricsNow.bfPct, bf1: metricsFuture.bfPct, lean0: metricsNow.weightKg * (1 - metricsNow.bfPct / 100), lean1: metricsFuture.weightKg * (1 - metricsFuture.bfPct / 100), sex: metricsNow.sex },
   };
 }
 
