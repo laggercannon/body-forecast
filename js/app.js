@@ -192,7 +192,7 @@ const voices = [];
 function makeVoice(pre, { verb, working, needKey, msgId, opened, ask }) {
   const el = n => $(pre + n);
   let mic = null, run = 0, prev = null;
-  const idle = text => { mic = null; el('Talk').textContent = el('Text').value.trim() ? '🎤 Say more' : '🎤 Talk'; el('Talk').classList.remove('live'); el('Go').disabled = false; if (text != null) el('Msg').textContent = text; };
+  const idle = text => { mic = null; el('Talk').textContent = el('Text').value.trim() ? 'Say more' : 'Talk'; el('Talk').classList.remove('live'); el('Go').disabled = false; if (text != null) el('Msg').textContent = text; };
   const close = () => {
     run++; if (mic) mic.cancel(); V?.say(''); prev = null;
     el('Text').value = ''; el('Out').innerHTML = ''; idle(''); el('Box').hidden = true;
@@ -264,7 +264,7 @@ function showWorkouts(box, res, list, on, done) {
   box.innerHTML = `<ul class="list">${list.map((w, k) => `<li><input type="checkbox" checked data-wk="${k}" style="width:auto" aria-label="Log ${esc(w.type)}">
       <div class="name">${esc(w.type)}<span class="conf ${res.items[k].confidence === 'low' ? 'low' : ''}">${esc(res.items[k].confidence)}</span>
       <small>${w.setList ? `${w.setList.length} set${w.setList.length === 1 ? '' : 's'} · ${esc(setsText(w))}` : `${w.minutes} min`}${res.items[k].detail ? ' · ' + esc(res.items[k].detail) : ''}</small></div>
-      ${w.kind === 'cardio' ? `<input type="number" inputmode="numeric" value="${w.kcal}" data-wkcal="${k}" aria-label="Calories">` : '<span class="kcal">💪</span>'}</li>`).join('')}</ul>
+      ${w.kind === 'cardio' ? `<input type="number" inputmode="numeric" value="${w.kcal}" data-wkcal="${k}" aria-label="Calories">` : '<span class="kcal"></span>'}</li>`).join('')}</ul>
     ${res.note ? `<p class="hint">${esc(res.note)}</p>` : ''}
     ${cardio ? `<label class="check"><input type="checkbox" data-tracked ${synced ? 'checked' : ''}> My Watch or Nike Run Club recorded this too (don’t count the calories twice)</label>` : ''}
     <p class="hint">Something wrong? Tap Say more and correct it. General tips, not medical advice.</p>
@@ -315,7 +315,7 @@ function renderFood() {
   $('foodLeft').hidden = !(plan && plan.kcal);
   if (plan && plan.kcal) {
     const k = aim - t.kcal, p = plan.protein - t.p;
-    $('foodLeft').innerHTML = `🎯 ${k >= 0 ? `<b>${r0(k)}</b> calories left` : `<b>${r0(-k)}</b> calories over`} of ${r0(aim)} · ${p > 0 ? `<b>${r0(p)} g</b> protein to go` : 'protein goal reached ✓'}`;
+    $('foodLeft').innerHTML = `${k >= 0 ? `<b>${r0(k)}</b> calories left` : `<b>${r0(-k)}</b> calories over`} of ${r0(aim)} · ${p > 0 ? `<b>${r0(p)} g</b> protein to go` : 'protein goal reached ✓'}`;
   }
   const items = state.foods.filter(f => f.date === day);
   $('foodList').innerHTML = items.length ? items.map(f => `<li><div class="name">${esc(f.name)}<small>${r0(f.p)}p · ${r0(f.c)}c · ${r0(f.f)}f</small></div>
@@ -471,23 +471,23 @@ function renderMove() {
   const act = dayActivity(state, day);
   const active = state.activeDays[day];
   const ws = state.workouts.filter(w => w.date === day);
-  $('moveTotals').innerHTML = `<div><b>${active != null ? r0(active) : '—'}</b><span>Watch active kcal</span></div>
+  $('moveTotals').innerHTML = `<div><b>${r0(act.kcal)}</b><span>counted kcal</span></div>
     <div><b>${ws.length}</b><span>workouts</span></div><div><b>${r0(ws.reduce((s, w) => s + (+w.minutes || 0), 0))}</b><span>minutes</span></div>
-    <div><b>${r0(act.kcal)}</b><span>counted kcal</span></div>`;
-  const tip = (state.coach || {})[day], V3 = { keep_going: '💪 Keep going', go_light: '🚶 Light stuff only', rest: '🛌 Rest until tomorrow' };
+    <div><b>${active != null ? r0(active) : '—'}</b><span>Watch active kcal</span></div>`;
+  const tip = (state.coach || {})[day], V3 = { keep_going: 'Keep going', go_light: 'Light stuff only', rest: '🛌 Rest until tomorrow' };
   $('coachDay').hidden = !tip;
-  $('coachDay').innerHTML = tip ? `<h2>${V3[tip.verdict] || 'Your coach'}</h2><p>${esc(tip.reason)}</p><p>🥤 ${esc(tip.refuel)}</p><p class="hint">General tips, not medical advice.</p>` : '';
+  $('coachDay').innerHTML = tip ? `<h2>${V3[tip.verdict] || 'Your coach'}</h2><p>${esc(tip.reason)}</p><p>${esc(tip.refuel)}</p><p class="hint">General tips, not medical advice.</p>` : '';
   const h = state.healthDays[day] || {}, cells = [
     h.steps != null && [r0(h.steps), 'steps'], h.km != null && [(imperial() ? h.km / 1.609344 : h.km).toFixed(1), imperial() ? 'miles' : 'km'],
     h.exercise != null && [r0(h.exercise), 'exercise min'], h.hr != null && [r0(h.hr), 'avg heart rate'], h.rhr != null && [r0(h.rhr), 'resting heart rate'],
     h.sleep != null && [`${Math.floor(h.sleep / 60)}h ${h.sleep % 60}m`, 'sleep']].filter(Boolean);
   $('healthDay').hidden = !cells.length;
-  $('healthDay').innerHTML = `<h2>⌚ Your day from Apple Health</h2><div class="totals three">${cells.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>`;
+  $('healthDay').innerHTML = `<h2>Your day from Apple Health</h2><div class="totals three">${cells.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>`;
   $('moveList').innerHTML = ws.length ? ws.map(w => `<li><div class="name">${esc(w.type)}${w.source === 'watch' ? '<span class="badge">Watch</span>' : ''}
     ${w.source === 'video' ? '<span class="badge">Video</span>' : ''}
     <small>${w.setList ? `${w.setList.length} sets · ${esc(setsText(w))}` : `${w.reps ? `${w.sets > 1 ? w.sets + ' sets · ' : ''}${w.reps} reps · ` : ''}${r0(w.minutes)} min`}</small>
     ${w.tips && w.tips.length ? `<details><summary class="wnote">Form tips</summary><ul class="tips">${w.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
-    </div><span class="kcal">${w.setList ? '💪' : r0(w.kcal)}</span>
+    </div><span class="kcal">${w.setList ? '' : r0(w.kcal)}</span>
     <button class="del" data-del-w="${esc(w.id)}" aria-label="Delete">✕</button></li>`).join('')
     : '<li class="empty">No workouts this day.</li>';
   document.querySelectorAll('[data-del-w]').forEach(b => b.onclick = () => {
@@ -542,7 +542,7 @@ function renderGoal() {
     : plan.lean > 0 ? ` You’d also need about ${absW(plan.lean)} of new muscle, and that can take longer than the date below.` : '';
   const what = { lose: `Lose ${absW(plan.diff)}${plan.lean == null ? '' : Math.abs(plan.lean) < 1.5 ? ', nearly all of it fat' : `. That’s about ${absW(plan.fat)} of fat`}.${muscle}`, gain: `Gain ${absW(plan.diff)}, slowly, so more of it is muscle.${muscle}`,
     recomp: `Stay near this weight, but swap fat for muscle. This is slow, so think in months.${muscle}`, keep: 'You’re at your goal. The plan is to stay here.' }[plan.mode];
-  box.innerHTML = `<h2>Your plan</h2><p><b>🎯 ${goalName(plan)}</b><br>${what}</p>
+  box.innerHTML = `<h2>Your plan</h2><p><b>${goalName(plan)}</b><br>${what}</p>
     ${done != null ? `<div class="progress"><div style="width:${Math.round(done * 100)}%"></div></div><p class="hint">${Math.round(done * 100)}% there. Started at ${fmtW(g.startKg)}, now ${fmtW(p.weightKg)}. Update your weight in Profile to move this.</p>` : ''}
     <div class="totals three" style="margin-top:12px"><div><b>${r0(own ? p.kcalGoal : plan.kcal)}</b><span>calories a day</span></div><div><b>${plan.protein} g</b><span>protein a day</span></div><div><b>${trained} of ${plan.days}</b><span>days trained</span></div></div>
     ${own ? `<p class="hint">Using the ${r0(p.kcalGoal)} you typed in Profile. This plan would use ${r0(plan.kcal)}. Empty that box in Profile to use the plan.</p>` : ''}
@@ -726,6 +726,7 @@ function renderForecastView() {
   if (!proj) return;
   const s0 = proj[0], s1 = proj[horizon];
   const mo = horizon / 30.44, moTxt = horizon >= 365 ? '1 year' : horizon === 182 ? '6 months' : horizon >= 45 ? `~${mo.toFixed(1)} months` : '';
+  document.querySelector('.viewer').style.setProperty('--t', horizon / 365);   // the sun comes up as you look further ahead
   $('daysOut').textContent = horizon + (moTxt ? ` (${moTxt})` : '');
   const when = new Date(); when.setDate(when.getDate() + horizon);
   $('capFuture').textContent = `In ${horizon >= 365 ? '1 year' : horizon === 182 ? '6 months' : horizon + ' day' + (horizon > 1 ? 's' : '')} · ${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
@@ -806,7 +807,7 @@ function bvBuild(box) {
   const V = bv.data, wrap = document.createElement('div'); wrap.className = 'bv-wrap';
   wrap.innerHTML = `<figure class="bp-fig"><canvas class="bp-fut"></canvas><canvas class="bp-now"></canvas><div class="bp-line"></div>
       <span class="bp-tag l">Now</span><span class="bp-tag r"></span><button class="bp-x">✕ Remove</button></figure>
-    <div class="row bv-ctl"><button class="bv-play">⏸ Pause</button><button class="bv-save">💾 Save video</button></div>`;
+    <div class="row bv-ctl"><button class="bv-play">⏸ Pause</button><button class="bv-save">Save video</button></div>`;
   const fig = wrap.querySelector('figure'), now = fig.querySelector('.bp-now'), fut = fig.querySelector('.bp-fut');
   for (const c of [now, fut]) { c.width = V.w; c.height = V.h; }
   const setX = f => { f = Math.max(0, Math.min(1, f)); now.style.clipPath = `inset(0 ${100 - f * 100}% 0 0)`; fig.querySelector('.bp-line').style.left = f * 100 + '%'; };
@@ -847,9 +848,9 @@ function bvBuild(box) {
     save.disabled = true; save.textContent = '⏺ Making video…';
     try {
       bv.file = await (await BV()).exportVideo(V, bv.fut, futLabel());
-      save.textContent = '📤 Share / save video';
+      save.textContent = 'Share / save video';
       msg('bpMsg', 'Your before/after video is ready. Tap “Share / save video”, then “Save Video”.');
-    } catch (err) { console.error(err); save.textContent = '💾 Save video'; msg('bpMsg', 'Sorry, saving didn’t work: ' + (err.message || err), true); }
+    } catch (err) { console.error(err); save.textContent = 'Save video'; msg('bpMsg', 'Sorry, saving didn’t work: ' + (err.message || err), true); }
     finally { save.disabled = false; }
   };
   bv.fig = fig; box.appendChild(wrap);
@@ -862,7 +863,7 @@ async function bvRender(R) {
   const fut = await (await BV()).renderVideo(bv.data, R, p => { if (run === bv.run) tag.textContent = `Making ${futLabel().toLowerCase()}… ${Math.round(p * 100)}%`; }, () => run !== bv.run);
   if (!fut || run !== bv.run) return;
   bv.fut = fut; bv.key = key; bv.file = null; tag.textContent = futLabel();
-  const sv = bv.fig?.parentElement.querySelector('.bv-save'); if (sv) sv.textContent = '💾 Save video';
+  const sv = bv.fig?.parentElement.querySelector('.bv-save'); if (sv) sv.textContent = 'Save video';
   (await BP()).savePhoto('video-fut', { key, blobs: fut }).catch(() => {});
 }
 $('bpVideo').onchange = async e => {
@@ -921,11 +922,11 @@ function renderForecast() {
     <div class="stat"><b>${r0(wb.burn)}</b><span>avg burned / day (rest ${r0(wb.bmr)} + moving)</span></div>
     <div class="stat big"><b class="${bal > 0 ? 'pos' : 'neg'}">${bal > 0 ? '+' : '−'}${r0(Math.abs(bal))} kcal / day</b>
       <span>${bal > 0 ? 'surplus → gaining' : 'deficit → losing'} · based on ${wb.n} logged day${wb.n > 1 ? 's' : ''} in the last 7${wb.watchDays ? `, ${wb.watchDays} with Watch data` : ''}${p.bodyFatPct ? '' : ' · body fat estimated'}</span></div>
-    <div class="stat big"><b>${wb.liftPerWeek ? `💪 ${+wb.liftPerWeek.toFixed(1)}× / week` : '💪 No lifting'}</b>
+    <div class="stat big"><b>${wb.liftPerWeek ? `${+wb.liftPerWeek.toFixed(1)}× / week` : 'No lifting'}</b>
       <span>${wb.liftPerWeek ? `lifting (last 4 weeks) → about <strong>${fmtDW(proj[182].leanKg - proj[0].leanKg)}</strong> muscle in 6 months (${fmtDW(proj[365].leanKg - proj[0].leanKg)} in 1 year)${wb.proteinKnown ? ` · protein ${r0(wb.protein)} g/day (aim ~${r0(2 * proj[0].leanKg)})` : ' · log protein to make this more exact'}`
         : 'log strength workouts (lifting, gym) and the forecast adds the muscle you build — and keeps the muscle you’d otherwise lose'}</span></div>`;
   const plan = goalPlan(state, today());
-  $('fcGoal').innerHTML = !plan ? '<p>🎯 No goal set yet. <button type="button" class="link" id="fcGoalBtn">Set your goal</button></p>' : plan.blocked ? '' : `<h2>🎯 Goal: ${goalName(plan)}</h2><p>${goalTrack(plan)}</p>`;
+  $('fcGoal').innerHTML = !plan ? '<p>No goal set yet. <button type="button" class="link" id="fcGoalBtn">Set your goal</button></p>' : plan.blocked ? '' : `<h2>Goal: ${goalName(plan)}</h2><p>${goalTrack(plan)}</p>`;
   $('fcGoal').hidden = !$('fcGoal').innerHTML;
   if ($('fcGoalBtn')) $('fcGoalBtn').onclick = () => showTab('goal');
   const rows = [0, 14, 30, 90, 182, 365].map(d => {

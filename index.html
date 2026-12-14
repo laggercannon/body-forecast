@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Body Forecast</title>
-<meta name="theme-color" content="#0f1420">
+<meta name="theme-color" content="#0e3a53">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,11 +12,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=19">
+<link rel="stylesheet" href="css/app.css?v=20">
 </head>
 <body>
 <header class="top">
-  <h1>Body <span>Forecast</span></h1>
+  <h1>Body Forecast</h1>
   <div class="daynav" id="daynav">
     <button class="icon" id="prevDay" aria-label="Previous day">‹</button>
     <input type="date" id="day">
@@ -31,20 +31,20 @@
     <div class="card totals" id="foodTotals"></div>
     <p class="card" id="foodLeft" hidden></p>
     <form class="card" id="quickFood" autocomplete="off">
-      <label class="lbl" for="quickLine">Search a food — or type it yourself with calories</label>
+      <label class="lbl" for="quickLine">Search a food</label>
       <div class="row">
         <input id="quickLine" type="search" placeholder="body armor zero  ·  or  burrito 900 40p 90c 35f" enterkeyhint="search">
         <button class="primary" id="quickBtn">Search</button>
       </div>
       <div class="hint" id="quickPreview">Type a brand or food to search. Add a number to log it your own way: “2 eggs 140 12p 1c 10f”.</div>
-      <button type="button" class="primary wide" id="voiceOpen">🎤 Say what I ate</button>
+      <button type="button" class="primary wide" id="voiceOpen">Say what I ate</button>
       <div class="row photo-row">
-        <label class="filebtn">📷 Scan a barcode<input type="file" id="barcodeFile" accept="image/*"></label>
-        <label class="filebtn">🍔 Photo of my food<input type="file" id="plateFile" accept="image/*"></label>
+        <label class="filebtn">Scan a barcode<input type="file" id="barcodeFile" accept="image/*"></label>
+        <label class="filebtn">Photo of my food<input type="file" id="plateFile" accept="image/*"></label>
       </div>
       <div id="photoMsg" class="result"></div>
       <div class="plate" id="voiceBox" hidden>
-        <div class="row"><button type="button" class="primary" id="voiceTalk">🎤 Talk</button><button type="button" id="voiceClose">Close</button></div>
+        <div class="row"><button type="button" class="primary" id="voiceTalk">Talk</button><button type="button" id="voiceClose">Close</button></div>
         <p id="voiceMsg" role="status"></p>
         <textarea id="voiceText" rows="4" aria-label="What you ate" placeholder="I had two eggs fried in a tablespoon of butter, two baked potatoes and a handful of cheese"></textarea>
         <button type="button" id="voiceGo">Work out calories</button>
@@ -65,10 +65,10 @@
     <div class="card" id="healthDay" hidden></div>
     <div class="card" id="coachDay" hidden></div>
     <div class="card">
-      <button type="button" class="primary wide" id="wvOpen">🎤 Say what I did</button>
+      <button type="button" class="primary wide" id="wvOpen">Say what I did</button>
       <div id="wvNote" class="result"></div>
       <div class="plate" id="wvBox" hidden>
-        <div class="row"><button type="button" class="primary" id="wvTalk">🎤 Talk</button><button type="button" id="wvClose">Close</button></div>
+        <div class="row"><button type="button" class="primary" id="wvTalk">Talk</button><button type="button" id="wvClose">Close</button></div>
         <p id="wvMsg" role="status"></p>
         <textarea id="wvText" rows="4" aria-label="What you did" placeholder="I ran 4 miles in 38 minutes, then did bench press, 3 sets of 10 at 135"></textarea>
         <button type="button" id="wvGo">Log it and coach me</button>
@@ -78,7 +78,7 @@
         workouts, sleep and resting heart rate, your food totals for the day, and your goal.</p>
     </div>
     <div class="card">
-      <label class="filebtn primary wide">🎥 Video of my workout<input type="file" id="videoFile" accept="video/*"></label>
+      <label class="filebtn primary wide">Video of my workout<input type="file" id="videoFile" accept="video/*"></label>
       <div class="progress" id="vidProg" hidden><div></div></div>
       <div id="vidMsg" class="result"></div>
       <div class="plate" id="vidBox" hidden></div>
@@ -102,8 +102,6 @@
   <section id="tab-forecast" class="tab">
     <div class="card" id="fcNeeds" hidden></div>
     <div id="fcBody">
-      <div class="card stats" id="fcStats"></div>
-      <div class="card" id="fcGoal" hidden></div>
       <div class="card viewer">
         <div class="views">
           <figure><figcaption>Now</figcaption><canvas id="cvNow"></canvas><div class="vlabel" id="lblNow"></div></figure>
@@ -122,20 +120,22 @@
         </div>
         <p class="hint">Drag a figure to turn both.</p>
       </div>
+      <div class="card stats" id="fcStats"></div>
+      <div class="card" id="fcGoal" hidden></div>
       <div class="card" id="bpCard">
         <h2>Your photos &amp; video</h2>
         <p class="hint" style="margin-top:0">See <b>your own body</b> at the date on the slider. Best results: whole body in the picture, stand straight, arms a little away from your sides, tight clothes or shirtless, plain background. Your photos stay on this phone.</p>
         <div class="row photo-row">
-          <label class="filebtn">🧍 Front photo<input type="file" id="bpFront" accept="image/*"></label>
-          <label class="filebtn">🚶 Side photo<input type="file" id="bpSide" accept="image/*"></label>
-          <label class="filebtn">🎥 Turn-around video<input type="file" id="bpVideo" accept="video/*"></label>
+          <label class="filebtn">Front photo<input type="file" id="bpFront" accept="image/*"></label>
+          <label class="filebtn">Side photo<input type="file" id="bpSide" accept="image/*"></label>
+          <label class="filebtn">Turn-around video<input type="file" id="bpVideo" accept="video/*"></label>
         </div>
         <p class="hint">Video: prop your phone up, step back so your whole body is in it, and turn slowly all the way around (about 10 seconds).</p>
         <div class="progress" id="bpProg" hidden><div></div></div>
         <p id="bpMsg"></p>
         <div class="bp-views" id="bpViews"></div>
       </div>
-      <div class="card"><h2>Projection</h2><table class="proj" id="fcTable"></table></div>
+      <div class="card"><h2>Projection</h2><div class="scroll"><table class="proj" id="fcTable"></table></div></div>
       <p class="note">Rough estimate, not medical advice. It assumes you keep eating and moving exactly like the last 7 logged days. Uses Mifflin-St Jeor resting burn, about 7,700 kcal per kg, and a fat/lean split (Forbes). Lifting (strength workouts in the last 4 weeks), protein and your experience decide how much muscle you keep and build. Real bodies also shift water weight day to day. The 3D figure is a general human shape, not a scan of you. The further ahead you look, the rougher the guess.</p>
     </div>
   </section>
@@ -145,7 +145,7 @@
     <div class="card" id="goalPlan" hidden></div>
     <div class="card" id="ideaCard" hidden>
       <h2>What should I do next?</h2>
-      <div class="row photo-row"><button type="button" class="primary" id="ideaMeal" style="flex:1">🍽️ What to eat</button><button type="button" class="primary" id="ideaTrain" style="flex:1">🏋️ What to train</button></div>
+      <div class="row photo-row"><button type="button" class="primary" id="ideaMeal" style="flex:1">What to eat</button><button type="button" class="primary" id="ideaTrain" style="flex:1">What to train</button></div>
       <div id="ideaMsg" class="result" role="status"></div>
       <div id="ideaOut"></div>
       <p class="hint">Uses your Claude key. It sends Claude your goal, your weight and body fat, your last 7 days of workouts, sleep and resting heart rate, and the foods you logged.</p>
@@ -169,7 +169,7 @@
   <!-- IMPORT -->
   <section id="tab-import" class="tab">
     <div class="card">
-      <h2>⌚ Automatic Apple Watch sync</h2>
+      <h2>Automatic Apple Watch sync</h2>
       <p>Your whole day from Apple Health, not only workouts: calories, steps, distance, exercise, heart rate and sleep.
         Your iPhone sends it by itself and the app picks it up when you open it. Free, and kept in your own <b>private</b> GitHub space.</p>
       <div id="syncMsg" class="result" role="status"></div>
@@ -267,12 +267,12 @@ date,type,minutes,kcal
 </main>
 
 <nav class="tabs" id="tabs">
-  <button data-tab="food">🍽️<span>Food</span></button>
-  <button data-tab="move">🏃<span>Workouts</span></button>
-  <button data-tab="forecast">🧍<span>Forecast</span></button>
-  <button data-tab="goal">🎯<span>Goal</span></button>
-  <button data-tab="import">⌚<span>Import</span></button>
-  <button data-tab="profile">👤<span>Profile</span></button>
+  <button data-tab="food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 21v-7h-2V7c0-2.5 1-4 2-4z"/></svg><span>Food</span></button>
+  <button data-tab="move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12"/></svg><span>Workouts</span></button>
+  <button data-tab="forecast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18M6.5 19a5.500 5.500 0 0 1 11 0M12 5v4M4.500 9.500l2.500 2.500M19.500 9.500 17 12"/></svg><span>Forecast</span></button>
+  <button data-tab="goal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4h11l-2.500 4L17 12H6"/></svg><span>Goal</span></button>
+  <button data-tab="import"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2.500"/><path d="M9 7l.5-4h5l.5 4M9 17l.5 4h5l.5-4"/></svg><span>Import</span></button>
+  <button data-tab="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 21c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></svg><span>Profile</span></button>
 </nav>
 
 <script type="module" src="js/app.js"></script>
