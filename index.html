@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Body Forecast</title>
-<meta name="theme-color" content="#0e3a53">
+<meta name="theme-color" content="#5cc8ff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=23">
+<link rel="stylesheet" href="css/app.css?v=24">
 </head>
 <body>
 <header class="top">
@@ -24,7 +24,24 @@
   </div>
 </header>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="sunny" viewBox="0 0 100 100">
+  <path style="fill:#ff9f1c;opacity:var(--rays)" d="M50 2l9 14 15-8 2 17 17 1-7 15 14 9-14 9 7 15-17 2-2 16-15-7-9 13-9-13-15 7-2-16-17-2 7-15L0 50l14-9-7-15 17-1 2-17 15 8z"/>
+  <circle cx="50" cy="50" r="34" style="fill:var(--buddy)"/>
+  <g fill="#ff8f6b"><circle cx="29" cy="57" r="5"/><circle cx="71" cy="57" r="5"/></g>
+  <g style="opacity:var(--open,1)" fill="#17265c"><ellipse cx="39" cy="46" rx="4.500" ry="6.500"/><ellipse cx="61" cy="46" rx="4.500" ry="6.500"/><path d="M38 59a13 13 0 0 0 24 0z"/></g>
+  <g style="opacity:var(--sleep,0)" fill="none" stroke="#17265c" stroke-width="3.500" stroke-linecap="round"><path d="M33 47q6 5 12 0M55 47q6 5 12 0"/><circle cx="50" cy="62" r="3.500"/></g>
+  <g style="opacity:var(--cool,0)" fill="#17265c"><path d="M22 39h56v4l-3 1c0 9-4 13-11 13s-10-5-11-11h-6c-1 6-4 11-11 11s-11-4-11-13l-3-1z"/><path d="M39 63q12 9 23-2" fill="none" stroke="#17265c" stroke-width="3.500" stroke-linecap="round"/></g>
+</symbol></svg>
 <main>
+  <div class="buddy" id="buddy"><svg id="buddyFace" aria-hidden="true"><use href="#sunny"/></svg><p id="buddySay" role="status"></p></div>
+  <div class="card game" id="game">
+    <div class="lvl"><b id="lvlNum"></b><div><div class="lvltop"><strong id="lvlRank"></strong><span id="lvlXp"></span></div><div class="progress"><div id="lvlBar"></div></div></div></div>
+    <ul class="quests" id="quests"></ul>
+    <p id="streak"></p>
+    <div class="race"><h2>Race of the week</h2>
+      <div class="track" aria-hidden="true"><span id="racePast"><svg viewBox="0 0 60 44"><path d="M16 40a13 13 0 0 1-2-25 17 17 0 0 1 32-2 14 14 0 0 1 0 27z"/><path class="f" d="M22 25v4M36 25v4M26 34h7"/></svg></span><span id="raceYou"><svg data-mood="cool"><use href="#sunny"/></svg></span></div>
+      <p id="raceSay"></p></div>
+  </div>
   <button type="button" id="setupBar" style="display:none" hidden></button>
   <!-- FOOD -->
   <section id="tab-food" class="tab">
@@ -111,7 +128,7 @@
       <div class="card viewer">
         <div class="views">
           <figure><figcaption>Now</figcaption><canvas id="cvNow"></canvas><div class="vlabel" id="lblNow"></div></figure>
-          <figure><figcaption id="capFuture">In 14 days</figcaption><canvas id="cvFuture"></canvas><div class="vlabel" id="lblFuture"></div></figure>
+          <figure><svg class="riser" data-mood="cool" aria-hidden="true"><use href="#sunny"/></svg><figcaption id="capFuture">In 14 days</figcaption><canvas id="cvFuture"></canvas><div class="vlabel" id="lblFuture"></div></figure>
         </div>
         <div class="slider">
           <label for="daysSlider">Days ahead: <b id="daysOut">14</b></label>

@@ -310,7 +310,7 @@ export class BodyView {
         .replace('void main() {', 'void main() {\n  if (vBand < 0.0 || vBand > 1.0) discard;');
     };
     // "Now" outline: only its back faces are drawn, so it shows just where the old body sticks out past the new one.
-    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0xff8a3d, side: THREE.BackSide, transparent: true, opacity: 0.55, depthWrite: false });
+    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x1f6fd0, side: THREE.BackSide, transparent: true, opacity: 0.55, depthWrite: false });
     const floor = new THREE.Mesh(new THREE.CircleGeometry(0.45, 48), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001; this.scene.add(floor);
     this.pivot = new THREE.Group(); this.scene.add(this.pivot);

@@ -3,6 +3,7 @@ import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf,
 import { load, save, uid, emptyState, mergeHealth, addWater } from './store.js';
 import { importHealthExport, parseShortcutText } from './health.js';
 import { sampleState } from './sample.js';
+import { QUESTS, RACE_MAX, gameStatus, raceStatus } from './game.js';
 import { makeSetup, setupRecent } from './watchsetup.js';
 
 let state = load();
@@ -307,17 +308,61 @@ function recentFoods(limit = 10) {
   }
   return [...seen.values()].sort((a, b) => b.n - a.n).slice(0, limit);
 }
+// National Academies total-water intake (3.7 L men, 2.7 L women) minus the ~20% that comes from food
+const OZ = 29.5735, waterAim = () => { const f = state.profile.sex === 'female'; return imperial() ? (f ? 75 : 100) * OZ : f ? 2200 : 3000; };
+// Sunny reacts to logging only, never to how much was eaten.
+let buddyWas = '';
+function renderBuddy() {
+  const on = tab === 'food' || tab === 'move'; $('buddy').hidden = $('game').hidden = !on; if (!on) return;
+  const party = renderGame();
+  const n = state.foods.filter(f => f.date === day).length, w = state.workouts.filter(x => x.date === day).length, ml = state.water[day] || 0;
+  const wet = ml >= waterAim(), [mood, say] = tab === 'move'
+    ? (w ? ['cool', w > 1 ? `${w} workouts! Look at you go.` : 'Workout logged! Look at you go.'] : ['sleep', 'Zzz… log a workout to wake me up.'])
+    : n && wet ? ['cool', 'Food logged, jug empty. We’re shining!'] : n ? ['open', `${n} food${n > 1 ? 's' : ''} logged. Don’t forget your water!`]
+    : ml ? ['open', 'Good sips! What did you eat?'] : ['sleep', 'Zzz… log some food to wake me up.'];
+  $('buddyFace').dataset.mood = mood; const line = party || say; if ($('buddySay').textContent !== line) $('buddySay').textContent = line;
+  const [view, was] = buddyWas.split('|'), total = n + w + ml; buddyWas = `${tab}${day}|${total}`;
+  if (view === tab + day && total > +was && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+    $('buddyFace').animate([{ transform: 'none' }, { transform: 'translateY(-16px) rotate(14deg) scale(1.15)' }, { transform: 'rotate(-8deg)' }, { transform: 'none' }], { duration: 600, easing: 'ease-out' });
+}
+// Returns what Sunny should shout when a quest was just finished or a level was just reached.
+let gameWas = null;
+function renderGame() {
+  const aim = waterAim(), g = gameStatus(state, today(), aim), done = QUESTS.filter(q => q.done(state, day, aim)), n = done.length;
+  $('lvlNum').textContent = g.level; $('lvlRank').textContent = `Level ${g.level}: ${g.rank}`; $('lvlXp').textContent = `${g.into} / ${g.need} XP`;
+  $('lvlBar').style.width = `${g.into / g.need * 100}%`;
+  $('quests').innerHTML = QUESTS.map(q => { const ok = done.includes(q); return `<li class="${ok ? 'ok' : ''}"><i aria-hidden="true">${ok ? '✓' : ''}</i>${q.name}<span>${ok ? 'done, ' : ''}+${q.xp} XP</span></li>`; }).join('');
+  $('streak').innerHTML = g.streak ? `<b>${g.streak} day streak.</b> Any quest counts, so rest days are fine.` : 'Finish any quest to start a streak.';
+  const r = raceStatus(state, today(), aim), gap = r.you - r.rival, at = xp => `calc(${Math.min(1, xp / RACE_MAX)} * (100% - 44px))`;
+  $('raceYou').style.left = at(r.you); $('racePast').style.left = at(r.rival); $('racePast').hidden = !r.target;
+  $('raceSay').innerHTML = (!r.target ? `<b>${r.you} XP this week.</b> Next week you race this score, so make it a good one!`
+    : r.you > r.target || r.you === RACE_MAX ? `<b>You win this week!</b> Your ${r.you} XP against last week’s ${r.target}.`
+    : `<b>${gap > 0 ? `You’re ${gap} XP ahead` : gap < 0 ? `${-gap} XP behind` : 'Neck and neck with'}${gap > 0 ? ' of' : ''} last week’s you.</b> Score to beat by Sunday: ${r.target} XP.`)
+    + (r.wins ? ` Weeks won: ${r.wins}.` : '');
+  const was = gameWas; gameWas = { day, done, level: g.level };
+  if (!was || was.day !== day || n <= was.done.length) return '';
+  confetti(g.level > was.level ? 60 : 24);
+  if (g.level > was.level) return `LEVEL UP! You’re level ${g.level}: ${g.rank}!`;
+  return n === QUESTS.length ? 'All quests done! What a day!' : `Quest done! +${done.filter(q => !was.done.includes(q)).reduce((a, q) => a + q.xp, 0)} XP`;
+}
+function confetti(n) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('i'); c.className = 'confetti'; c.style.cssText = `left:${Math.random() * 100}vw;background:${['#ffd02e', '#ff6b4a', '#2aa8ff', '#6bd455', '#b57bff'][i % 5]}`;
+    document.body.append(c);
+    c.animate([{ transform: 'none' }, { transform: `translate(${Math.random() * 120 - 60}px, 105vh) rotate(${Math.random() * 1400}deg)` }], { duration: 1400 + Math.random() * 1400, easing: 'cubic-bezier(.3,.1,.7,1)' }).onfinish = () => c.remove();
+  }
+}
 function renderWater() {
-  const OZ = 29.5735, oz = imperial(), amt = ml => oz ? `${r0(ml / OZ)} oz` : `${r0(ml)} ml`, glass = oz ? 8 * OZ : 250;
-  // National Academies total-water intake (3.7 L men, 2.7 L women) minus the ~20% that comes from food
-  const f = state.profile.sex === 'female', aim = oz ? (f ? 75 : 100) * OZ : f ? 2200 : 3000;
+  const oz = imperial(), amt = ml => oz ? `${r0(ml / OZ)} oz` : `${r0(ml)} ml`, glass = oz ? 8 * OZ : 250;
+  const aim = waterAim();
   const ml = state.water[day] || 0, left = Math.max(0, aim - ml);
   $('jugFill').style.transform = `translateY(${(ml >= aim ? 1 : ml / aim) * 76}px)`;   // full jug in the morning, empty when done
   $('waterTotal').innerHTML = `<b>${left >= 1 ? `${amt(left)} left` : 'All done'}</b><span>${amt(ml)} of ${amt(aim)} drunk</span>`;
   $('waterBtns').innerHTML = `<button type="button" data-water="${glass}">+ Glass (${amt(glass)})</button>
     <button type="button" data-water="500">+ Bottle (${amt(500)})</button><button type="button" data-water="${-glass}"${ml ? '' : ' disabled'}>− ${amt(glass)}</button>`;
   $('waterHint').textContent = `${amt(aim)} of drinks a day is a common guide, not a must. You need more when it is hot or you sweat a lot.`;
-  document.querySelectorAll('[data-water]').forEach(b => b.onclick = () => { addWater(state, day, +b.dataset.water); persist(); renderWater(); });
+  document.querySelectorAll('[data-water]').forEach(b => b.onclick = () => { addWater(state, day, +b.dataset.water); persist(); renderWater(); renderBuddy(); });
 }
 function renderFood() {
   const t = dayFood(state, day);
@@ -712,7 +757,7 @@ let views = null, proj = null, wb = null, horizon = 14, angle = 0.35;
 async function ensureViews() {
   if (views) return views;
   const { BodyView } = await import('./body3d.js');
-  views = [new BodyView($('cvNow')), new BodyView($('cvFuture'), { color: 0xd6dbe4 })];
+  views = [new BodyView($('cvNow'), { color: 0x5aa9e6 }), new BodyView($('cvFuture'), { color: 0xff8a5c })];
   for (const v of views) v.walking = $('walk').checked;
   const ro = new ResizeObserver(() => views.forEach(v => v.resize())); ro.observe($('cvNow')); ro.observe($('cvFuture'));
   // drag to rotate both
@@ -952,6 +997,7 @@ function renderForecast() {
 }
 
 function render() {
+  renderBuddy();
   if (tab === 'food') renderFood();
   else if (tab === 'move') renderMove();
   else if (tab === 'forecast') renderForecast();
