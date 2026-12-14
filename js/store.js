@@ -5,7 +5,7 @@ const KEY = 'bodyforecast.v1';
 export function emptyState() {
   return {
     profile: { units: 'imperial', heightCm: null, weightKg: null, age: null, sex: 'male', bodyFatPct: null, lifestyle: 1.2 },
-    foods: [], workouts: [], activeDays: {}, healthDays: {}, health: { lastImport: null, latest: {} },
+    foods: [], workouts: [], activeDays: {}, healthDays: {}, coach: {}, health: { lastImport: null, latest: {} },
   };
 }
 export function load() {

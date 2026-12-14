@@ -140,7 +140,7 @@ export async function analyzeMeal(said, opts, prev = null, today = null) {
   return askFood([{ type: 'text', text }], MEAL_SCHEMA, opts);
 }
 
-async function askFood(content, schema, { key, model }) {
+export async function askFood(content, schema, { key, model }) {
   if (!key) throw new Error('Add your Claude API key in Profile → Photo + Voice AI first.');
   const opus = /opus/.test(model);
   const headers = {

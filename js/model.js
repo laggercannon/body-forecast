@@ -32,11 +32,12 @@ export function bodyFatOf(profile) {
 // If the Watch's daily Active Energy was imported, it already contains Watch workouts,
 // so only manual workouts are added on top. Otherwise: imported workouts + manual workouts.
 export function dayActivity(state, date) {
-  const manual = state.workouts.filter(w => w.date === date && w.source !== 'watch')
+  const active = state.activeDays ? state.activeDays[date] : undefined;
+  // tracked = logged by hand, but the Watch total has it too
+  const manual = state.workouts.filter(w => w.date === date && w.source !== 'watch' && !(w.tracked && active != null))
     .reduce((s, w) => s + (+w.kcal || 0), 0);
   const watchWorkouts = state.workouts.filter(w => w.date === date && w.source === 'watch')
     .reduce((s, w) => s + (+w.kcal || 0), 0);
-  const active = state.activeDays ? state.activeDays[date] : undefined;
   if (active != null) return { watch: true, kcal: active + manual };
   return { watch: false, kcal: watchWorkouts + manual };
 }

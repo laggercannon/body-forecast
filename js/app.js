@@ -183,54 +183,104 @@ function showEstimate(box, res, { head, from, done }) {
     persist(); done(); msg('photoMsg', `Added ${n} item${n === 1 ? '' : 's'} from your ${from}.`); render();
   };
 }
-// ---- voice logging: talk (or type) -> Claude lists the foods -> check -> add. Talk again to correct or add. ----
-let V = null, mic = null, voiceRun = 0, voicePrev = null;
+// ---- voice logging: talk (or type) -> Claude lists it -> check -> add. Talk again to correct or add. ----
+// One for food (ids voice…) and one for workouts (ids wv…).
+let V = null;
 import('./voice.js').then(m => { V = m; });   // loaded early: the mic must start directly inside the tap
-function voiceIdle(text) { mic = null; $('voiceTalk').textContent = $('voiceText').value.trim() ? '🎤 Say more' : '🎤 Talk'; $('voiceTalk').classList.remove('live'); $('voiceGo').disabled = false; if (text != null) $('voiceMsg').textContent = text; }
-function voiceClose() {
-  voiceRun++; if (mic) mic.cancel(); V?.say(''); voicePrev = null;
-  $('voiceText').value = ''; $('voiceOut').innerHTML = ''; voiceIdle(''); $('voiceBox').hidden = true;
+const voices = [];
+function makeVoice(pre, { verb, working, needKey, msgId, opened, ask }) {
+  const el = n => $(pre + n);
+  let mic = null, run = 0, prev = null;
+  const idle = text => { mic = null; el('Talk').textContent = el('Text').value.trim() ? '🎤 Say more' : '🎤 Talk'; el('Talk').classList.remove('live'); el('Go').disabled = false; if (text != null) el('Msg').textContent = text; };
+  const close = () => {
+    run++; if (mic) mic.cancel(); V?.say(''); prev = null;
+    el('Text').value = ''; el('Out').innerHTML = ''; idle(''); el('Box').hidden = true;
+  };
+  const talk = () => {
+    if (mic) { mic.stop(); return; }
+    if (!V?.canListen()) { idle('Tap the box and use the microphone on your keyboard, or type.'); el('Text').focus(); return; }
+    V.say(''); V.unlock(); run++;   // a new recording replaces an answer still on its way
+    const before = el('Text').value.trim(); let heard = false;
+    try {
+      mic = V.listen({
+        onText: t => { heard = !!t; el('Text').value = [before, t].filter(Boolean).join('\n'); el('Text').scrollTop = 1e6; },
+        onEnd: err => { idle(err); if (heard && !err) go(); },
+      });
+    } catch { idle('Voice didn’t start. Tap Talk again.'); return; }
+    el('Talk').textContent = '⏹ Done talking'; el('Talk').classList.add('live'); el('Go').disabled = true;
+    el('Msg').textContent = `Listening… say what you ${verb} and how much.`;
+  };
+  async function go() {
+    const said = el('Text').value.trim();
+    if (!said) { el('Msg').textContent = `Say or type what you ${verb} first.`; return; }
+    const mine = ++run; el('Go').disabled = true;
+    el('Msg').innerHTML = `<span class="spin"></span> ${working}`;
+    try {
+      const P = await photoMod(); const ai = P.aiSettings();
+      const { items, speech, show } = await ask(said, { key: ai.key, model: ai.model || P.AI_MODELS[0][0] }, prev);
+      if (mine !== run) return;
+      prev = items; idle(speech); V?.say(speech);
+      el('Out').innerHTML = ''; if (items.length) show(el('Out'), close);
+    } catch (err) { if (mine === run) idle(err.message); }
+  }
+  el('Open').onclick = () => {
+    if (!el('Box').hidden) { close(); return; }
+    voices.forEach(c => c()); opened();
+    let key = false; try { key = !!JSON.parse(localStorage.getItem('bodyforecast.ai'))?.key; } catch { /* none */ }
+    if (!key) { msg(msgId, needKey, true); return; }
+    el('Box').hidden = false; talk();
+  };
+  el('Talk').onclick = talk;
+  el('Go').onclick = () => { V?.unlock(); go(); };
+  el('Close').onclick = close;
+  voices.push(close);
 }
-function voiceTalk() {
-  if (mic) { mic.stop(); return; }
-  if (!V?.canListen()) { voiceIdle('Tap the box and use the microphone on your keyboard, or type.'); $('voiceText').focus(); return; }
-  V.say(''); V.unlock(); voiceRun++;   // a new recording replaces an answer still on its way
-  const before = $('voiceText').value.trim(); let heard = false;
-  try {
-    mic = V.listen({
-      onText: t => { heard = !!t; $('voiceText').value = [before, t].filter(Boolean).join('\n'); $('voiceText').scrollTop = 1e6; },
-      onEnd: err => { voiceIdle(err); if (heard && !err) voiceAsk(); },
-    });
-  } catch { voiceIdle('Voice didn’t start. Tap Talk again.'); return; }
-  $('voiceTalk').textContent = '⏹ Done talking'; $('voiceTalk').classList.add('live'); $('voiceGo').disabled = true;
-  $('voiceMsg').textContent = 'Listening… say what you ate and how much.';
+makeVoice('voice', {
+  verb: 'ate', working: 'Working out the calories…', msgId: 'photoMsg',
+  needKey: 'To log by voice, add your Claude API key in Profile → Photo + Voice AI.',
+  opened: () => { clearSearch(); $('plateBox').hidden = true; $('photoMsg').textContent = ''; },
+  ask: async (said, opts, prev) => {
+    const ctx = { eaten: dayFood(state, day).kcal, goal: dailyGoal(state, today()), own: state.profile.kcalGoal > 0, day: day === today() ? 'today' : 'that day' };
+    const res = await (await photoMod()).analyzeMeal(said, opts, prev, ctx);
+    return { items: res.items, speech: mealSpeech(res, ctx), show: (box, done) => showEstimate(box, res, { head: '', from: 'voice log', done }) };
+  },
+});
+makeVoice('wv', {
+  verb: 'did', working: 'Writing it down and checking your week…', msgId: 'wvNote',
+  needKey: 'To log by voice, add your Claude API key in Profile → Photo + Voice AI.',
+  opened: () => { $('wvNote').textContent = ''; },
+  ask: async (said, opts, prev) => {
+    const C = await import('./coach.js'), on = day;
+    const res = await C.analyzeWorkoutTalk(said, opts, state, on, prev);
+    const list = res.items.map(it => C.toWorkout(it, state.profile)), kcal = list.reduce((s, w) => s + w.kcal, 0);
+    return { items: res.items, speech: C.workoutSpeech(res, kcal, on === today()), show: (box, done) => showWorkouts(box, res, list, on, done) };
+  },
+});
+// Claude's list of exercises with checkboxes. Adding also keeps today's advice on the Workouts tab.
+function showWorkouts(box, res, list, on, done) {
+  const cardio = list.some(w => w.kind === 'cardio'), synced = Object.keys(state.activeDays).length > 0 || !!localStorage.getItem('bodyforecast.sync');
+  box.innerHTML = `<ul class="list">${list.map((w, k) => `<li><input type="checkbox" checked data-wk="${k}" style="width:auto" aria-label="Log ${esc(w.type)}">
+      <div class="name">${esc(w.type)}<span class="conf ${res.items[k].confidence === 'low' ? 'low' : ''}">${esc(res.items[k].confidence)}</span>
+      <small>${w.setList ? `${w.setList.length} set${w.setList.length === 1 ? '' : 's'} · ${esc(setsText(w))}` : `${w.minutes} min`}${res.items[k].detail ? ' · ' + esc(res.items[k].detail) : ''}</small></div>
+      ${w.kind === 'cardio' ? `<input type="number" inputmode="numeric" value="${w.kcal}" data-wkcal="${k}" aria-label="Calories">` : '<span class="kcal">💪</span>'}</li>`).join('')}</ul>
+    ${res.note ? `<p class="hint">${esc(res.note)}</p>` : ''}
+    ${cardio ? `<label class="check"><input type="checkbox" data-tracked ${synced ? 'checked' : ''}> My Watch or Nike Run Club recorded this too (don’t count the calories twice)</label>` : ''}
+    <p class="hint">Something wrong? Tap Say more and correct it. General tips, not medical advice.</p>
+    <div class="row"><button type="button" class="primary" data-add>Log checked</button><button type="button" data-cancel>Cancel</button></div>`;
+  box.querySelector('[data-cancel]').onclick = done;
+  box.querySelector('[data-add]').onclick = () => {
+    const picked = [...box.querySelectorAll('[data-wk]')].filter(c => c.checked).map(c => +c.dataset.wk);
+    if (!picked.length) return;
+    const tracked = !!box.querySelector('[data-tracked]')?.checked;
+    for (const k of picked) {
+      const w = { id: uid(), date: on, ...list[k] }, inp = box.querySelector(`[data-wkcal="${k}"]`);
+      if (inp) { w.kcal = Math.max(0, +inp.value || 0); if (tracked) w.tracked = true; }
+      state.workouts.push(w);
+    }
+    if (on === today()) state.coach = { [on]: { verdict: res.verdict, reason: res.reason, refuel: res.refuel } };   // only the latest is kept
+    persist(); done(); msg('wvNote', `Logged ${picked.length} exercise${picked.length === 1 ? '' : 's'}.`); render();
+  };
 }
-async function voiceAsk() {
-  const said = $('voiceText').value.trim();
-  if (!said) { $('voiceMsg').textContent = 'Say or type what you ate first.'; return; }
-  const today0 = { eaten: dayFood(state, day).kcal, goal: dailyGoal(state, today()), own: state.profile.kcalGoal > 0, day: day === today() ? 'today' : 'that day' };
-  const run = ++voiceRun; $('voiceGo').disabled = true;
-  $('voiceMsg').innerHTML = '<span class="spin"></span> Working out the calories…';
-  try {
-    const P = await photoMod(); const ai = P.aiSettings();
-    const res = await P.analyzeMeal(said, { key: ai.key, model: ai.model || P.AI_MODELS[0][0] }, voicePrev, today0);
-    if (run !== voiceRun) return;
-    voicePrev = res.items;
-    const talk = mealSpeech(res, today0); voiceIdle(talk); V?.say(talk);
-    if (res.items.length) showEstimate($('voiceOut'), res, { head: '', from: 'voice log', done: voiceClose });
-    else $('voiceOut').innerHTML = '';
-  } catch (err) { if (run === voiceRun) voiceIdle(err.message); }
-}
-$('voiceOpen').onclick = () => {
-  if (!$('voiceBox').hidden) { voiceClose(); return; }
-  clearSearch(); $('plateBox').hidden = true; $('photoMsg').textContent = '';
-  let key = false; try { key = !!JSON.parse(localStorage.getItem('bodyforecast.ai'))?.key; } catch { /* none */ }
-  if (!key) { msg('photoMsg', 'To log by voice, add your Claude API key in Profile → Photo + Voice AI.', true); return; }
-  $('voiceBox').hidden = false; voiceTalk();
-};
-$('voiceTalk').onclick = voiceTalk;
-$('voiceGo').onclick = () => { V?.unlock(); voiceAsk(); };
-$('voiceClose').onclick = voiceClose;
 // Photo + Voice AI settings (Profile). The key is kept in its own storage slot, never in backups.
 async function fillAi() {
   const P = await photoMod(); const ai = P.aiSettings();
@@ -416,6 +466,9 @@ function renderMove() {
   $('moveTotals').innerHTML = `<div><b>${active != null ? r0(active) : '—'}</b><span>Watch active kcal</span></div>
     <div><b>${ws.length}</b><span>workouts</span></div><div><b>${r0(ws.reduce((s, w) => s + (+w.minutes || 0), 0))}</b><span>minutes</span></div>
     <div><b>${r0(act.kcal)}</b><span>counted kcal</span></div>`;
+  const tip = (state.coach || {})[day], V3 = { keep_going: '💪 Keep going', go_light: '🚶 Light stuff only', rest: '🛌 Rest until tomorrow' };
+  $('coachDay').hidden = !tip;
+  $('coachDay').innerHTML = tip ? `<h2>${V3[tip.verdict] || 'Your coach'}</h2><p>${esc(tip.reason)}</p><p>🥤 ${esc(tip.refuel)}</p><p class="hint">General tips, not medical advice.</p>` : '';
   const h = state.healthDays[day] || {}, cells = [
     h.steps != null && [r0(h.steps), 'steps'], h.km != null && [(imperial() ? h.km / 1.609344 : h.km).toFixed(1), imperial() ? 'miles' : 'km'],
     h.exercise != null && [r0(h.exercise), 'exercise min'], h.hr != null && [r0(h.hr), 'avg heart rate'], h.rhr != null && [r0(h.rhr), 'resting heart rate'],
@@ -430,7 +483,7 @@ function renderMove() {
     <button class="del" data-del-w="${esc(w.id)}" aria-label="Delete">✕</button></li>`).join('')
     : '<li class="empty">No workouts this day.</li>';
   document.querySelectorAll('[data-del-w]').forEach(b => b.onclick = () => {
-    state.workouts = state.workouts.filter(w => w.id !== b.dataset.delW); persist(); render();
+    state.workouts = state.workouts.filter(w => w.id !== b.dataset.delW); if (state.coach) delete state.coach[day]; persist(); render();
   });
 }
 

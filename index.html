@@ -62,6 +62,20 @@
   <section id="tab-move" class="tab">
     <div class="card totals" id="moveTotals"></div>
     <div class="card" id="healthDay" hidden></div>
+    <div class="card" id="coachDay" hidden></div>
+    <div class="card">
+      <button type="button" class="primary wide" id="wvOpen">🎤 Say what I did</button>
+      <div id="wvNote" class="result"></div>
+      <div class="plate" id="wvBox" hidden>
+        <div class="row"><button type="button" class="primary" id="wvTalk">🎤 Talk</button><button type="button" id="wvClose">Close</button></div>
+        <p id="wvMsg" role="status"></p>
+        <textarea id="wvText" rows="4" aria-label="What you did" placeholder="I ran 4 miles in 38 minutes, then did bench press, 3 sets of 10 at 135"></textarea>
+        <button type="button" id="wvGo">Log it and coach me</button>
+        <div id="wvOut"></div>
+      </div>
+      <p class="hint">Logs your workout, then tells you to keep going or rest, and what to eat or drink. It sends Claude your words, your last 7 days of
+        workouts, sleep and resting heart rate, and your food totals for the day.</p>
+    </div>
     <div class="card">
       <label class="filebtn primary wide">🎥 Video of my workout<input type="file" id="videoFile" accept="video/*"></label>
       <div class="progress" id="vidProg" hidden><div></div></div>
@@ -200,7 +214,7 @@ date,type,minutes,kcal
     </form>
     <form class="card" id="aiForm" autocomplete="off">
       <h2>Photo + Voice AI (optional)</h2>
-      <p class="hint">“Say what I ate” and “Photo of my food” use Claude to name the foods and work out calories. They need your own Claude API key:
+      <p class="hint">“Say what I ate”, “Say what I did” and “Photo of my food” use Claude. They need your own Claude API key:
         sign up at <b>console.anthropic.com</b> → add a little credit under Billing → <b>API Keys</b> → Create key → paste it here.
         The key stays only on this device (not in backup files). Barcode scans are free and don't need this.</p>
       <div class="field"><span>API key</span><input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></div>
