@@ -96,16 +96,16 @@ export function countReps(series, duration) {
   const slow = ma(sig, 15); sig = ma(sig.map((x, i) => x - slow[i]), 1);
   const mu = sig.reduce((a, b) => a + b, 0) / n; const sd = Math.sqrt(sig.reduce((a, b) => a + (b - mu) ** 2, 0) / n) || 1;
   const z = sig.map(x => (x - mu) / sd);
-  // dominant period from autocorrelation (0.8 s .. 8 s per rep)
-  let best = null, bestR = 0.2;
-  for (let lag = 8; lag <= Math.min(80, Math.floor(n / 2)); lag++) {
-    let r = 0; for (let i = 0; i + lag < n; i++) r += z[i] * z[i + lag]; r /= (n - lag);
-    if (r > bestR) { bestR = r; best = lag; }
-  }
+  // Period from autocorrelation (0.6 s .. 8 s per rep). Two or three reps together repeat just as well as one,
+  // so take the shortest lag that peaks nearly as high as the best one; the plain maximum halves fast sets.
+  const top = Math.min(80, Math.floor(n / 2)), r = [];
+  for (let lag = 5; lag <= top + 1; lag++) { let a = 0; for (let i = 0; i + lag < n; i++) a += z[i] * z[i + lag]; r[lag] = a / (n - lag); }
+  const peaks = []; for (let lag = 6; lag <= top; lag++) if (r[lag] > 0.2 && r[lag] > r[lag - 1] && r[lag] >= r[lag + 1]) peaks.push(lag);
+  const bestR = Math.max(...peaks.map(l => r[l])), best = peaks.find(l => r[l] >= 0.75 * bestR);
   if (!best) return { reps: 0, periodSec: null, signal: z };
   // A rep = a peak with a dip on BOTH sides (a full swing), so a still start/end isn't counted.
   // The signal can come out upside down (tracking "arm down" instead of "arm up"), so count both ways and keep the larger.
-  const minGap = Math.floor(best * 0.6), reach = Math.ceil(best * 1.2);
+  const minGap = Math.round(best * 0.6), reach = Math.ceil(best * 1.2);
   const count = (s) => {
     let reps = 0, last = -1e9;
     for (let i = 0; i < n; i++) {

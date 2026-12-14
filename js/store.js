@@ -5,7 +5,7 @@ const KEY = 'bodyforecast.v1';
 export function emptyState() {
   return {
     profile: { units: 'imperial', heightCm: null, weightKg: null, age: null, sex: 'male', bodyFatPct: null, lifestyle: 1.2 },
-    foods: [], workouts: [], activeDays: {}, healthDays: {}, coach: {}, goal: {}, health: { lastImport: null, latest: {} },
+    foods: [], water: {}, workouts: [], activeDays: {}, healthDays: {}, coach: {}, goal: {}, health: { lastImport: null, latest: {} },
   };
 }
 export function load() {
@@ -16,6 +16,8 @@ export function load() {
   return emptyState();
 }
 export function save(state) { localStorage.setItem(KEY, JSON.stringify(state)); }
+// Water per day in ml; never below 0.
+export function addWater(state, day, ml) { state.water[day] = Math.max(0, (state.water[day] || 0) + ml); }
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // Merge a Health import: dates in the import replace old values; workouts are de-duplicated by id.

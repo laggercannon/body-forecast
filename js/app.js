@@ -1,6 +1,6 @@
 import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf, parseFoodLine, dailyGoal, mealSpeech, goalPlan, reachDay,
   kgToLb, lbToKg, cmToIn, inToCm } from './model.js';
-import { load, save, uid, emptyState, mergeHealth } from './store.js';
+import { load, save, uid, emptyState, mergeHealth, addWater } from './store.js';
 import { importHealthExport, parseShortcutText } from './health.js';
 import { sampleState } from './sample.js';
 import { makeSetup, setupRecent } from './watchsetup.js';
@@ -307,6 +307,16 @@ function recentFoods(limit = 10) {
   }
   return [...seen.values()].sort((a, b) => b.n - a.n).slice(0, limit);
 }
+function renderWater() {
+  const OZ = 29.5735, oz = imperial(), amt = ml => oz ? `${r0(ml / OZ)} oz` : `${r0(ml)} ml`, glass = oz ? 8 * OZ : 250;
+  const ml = state.water[day] || 0;
+  $('waterTotal').innerHTML = `<b>${amt(ml)}</b> this day`;
+  $('waterBtns').innerHTML = `<button type="button" data-water="${glass}">+ Glass (${amt(glass)})</button>
+    <button type="button" data-water="500">+ Bottle (${amt(500)})</button><button type="button" data-water="${-glass}"${ml ? '' : ' disabled'}>− ${amt(glass)}</button>`;
+  // National Academies total-water intake (3.7 L men, 2.7 L women) minus the ~20% that comes from food
+  $('waterHint').textContent = `A common guide is about ${state.profile.sex === 'female' ? (oz ? '75 oz' : '2.2 liters') : (oz ? '100 oz' : '3 liters')} of drinks a day. You need more when it is hot or you sweat a lot.`;
+  document.querySelectorAll('[data-water]').forEach(b => b.onclick = () => { addWater(state, day, +b.dataset.water); persist(); renderWater(); });
+}
 function renderFood() {
   const t = dayFood(state, day);
   $('foodTotals').innerHTML = `<div><b>${r0(t.kcal)}</b><span>kcal</span></div><div><b>${r0(t.p)}</b><span>protein g</span></div>
@@ -317,6 +327,7 @@ function renderFood() {
     const k = aim - t.kcal, p = plan.protein - t.p;
     $('foodLeft').innerHTML = `${k >= 0 ? `<b>${r0(k)}</b> calories left` : `<b>${r0(-k)}</b> calories over`} of ${r0(aim)} · ${p > 0 ? `<b>${r0(p)} g</b> protein to go` : 'protein goal reached ✓'}`;
   }
+  renderWater();
   const items = state.foods.filter(f => f.date === day);
   $('foodList').innerHTML = items.length ? items.map(f => `<li><div class="name">${esc(f.name)}<small>${r0(f.p)}p · ${r0(f.c)}c · ${r0(f.f)}f</small></div>
     <span class="kcal">${r0(f.kcal)}</span><button class="del" data-del-food="${f.id}" aria-label="Delete">✕</button></li>`).join('')
