@@ -67,7 +67,7 @@ export function makeSetup({ box, bar, WS, check, changed, open, yesterday }) {
     clearTimeout(timer); const my = ++drawn;
     const W = await WS(), s = W.syncSettings(); if (my !== drawn) return;
     if (!st || !st.on) {
-      bar.hidden = true;
+      bar.hidden = true; bar.style.display = 'none';
       box.innerHTML = s ? (st && st.done ? '' : '<p class="hint">Connected.</p>') : '<p>About 20 to 30 minutes, once. The app shows one step at a time and remembers where you stopped.</p><button type="button" class="primary wide" id="suStart">Start the setup</button>';
       if (box.querySelector('#suStart')) box.querySelector('#suStart').onclick = start;
       return;
@@ -76,7 +76,7 @@ export function makeSetup({ box, bar, WS, check, changed, open, yesterday }) {
     let i = Math.max(0, S.findIndex(x => x.id === st.id));
     const conn = S.findIndex(x => x.id === 'connect'); if (i > conn && !s) i = conn;   // the later steps need the connection
     const x = S[i];
-    bar.hidden = false; bar.textContent = `⌚ Watch setup: step ${i + 1} of ${S.length}. Tap to continue`;
+    bar.hidden = false; bar.style.display = ''; bar.textContent = `⌚ Watch setup: step ${i + 1} of ${S.length}. Tap to continue`;
     box.innerHTML = `<div class="su"><div class="progress"><div style="width:${((i + 1) / S.length * 100).toFixed(0)}%"></div></div>
       <p class="hint">Step ${i + 1} of ${S.length} · ${x.part}</p><h3>${x.title}</h3>${x.html}
       <div class="nav">${i ? '<button type="button" id="suBack">Back</button>' : ''}${x.next ? `<button type="button" class="primary" id="suNext">${x.next}</button>` : ''}</div>
