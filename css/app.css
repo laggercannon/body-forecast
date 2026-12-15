@@ -20,6 +20,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; color: var(--ink); font: 500 16px/1.45 var(--body); -webkit-text-size-adjust: 100%; overflow-x: clip; overscroll-behavior-x: none; touch-action: manipulation; }   /* page never slides sideways or zooms on double-tap */
+html { overflow-x: hidden; touch-action: pan-y pinch-zoom; }   /* iPhone: only up and down scrolling, never sideways (pinch zoom still works) */
 html { background: var(--page); } body { min-height: 100vh; background: linear-gradient(var(--sky), var(--sky2) 620px, var(--page)); }
 body { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
 h1 { font: 800 21px/1 var(--num); margin: 0; }
