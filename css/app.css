@@ -19,7 +19,7 @@
   }
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; color: var(--ink); font: 500 16px/1.45 var(--body); -webkit-text-size-adjust: 100%; }
+html, body { margin: 0; color: var(--ink); font: 500 16px/1.45 var(--body); -webkit-text-size-adjust: 100%; overflow-x: clip; overscroll-behavior-x: none; touch-action: manipulation; }   /* page never slides sideways or zooms on double-tap */
 html { background: var(--page); } body { min-height: 100vh; background: linear-gradient(var(--sky), var(--sky2) 620px, var(--page)); }
 body { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
 h1 { font: 800 21px/1 var(--num); margin: 0; }
@@ -80,7 +80,7 @@ details { margin-top: 12px; } summary { cursor: pointer; color: var(--link); fon
 .steps { padding-left: 20px; } .steps li { margin: 6px 0; }
 code { background: var(--well); padding: 1px 5px; border-radius: 4px; font-size: 14px; }
 pre.code { background: var(--well); border-radius: 8px; padding: 12px; font-size: 14px; overflow: auto; }
-textarea { margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+textarea { margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 16px; }   /* under 16px makes the iPhone zoom in on tap */
 .badge { font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: var(--well); color: var(--cold); margin-left: 6px; }
 
 /* ---- today's numbers: the first one is the headline, written big in the sky ---- */
