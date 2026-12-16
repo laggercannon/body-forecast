@@ -1,12 +1,13 @@
 import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf, parseFoodLine, dailyGoal, mealSpeech, goalPlan, reachDay,
   kgToLb, lbToKg, cmToIn, inToCm } from './model.js';
-import { load, save, uid, emptyState, mergeHealth, addWater, qtyOf, setQty } from './store.js';
+import { load, save, uid, emptyState, mergeHealth, addWater, qtyOf, setQty, addWorkout, combineWorkouts } from './store.js';
 import { importHealthExport, parseShortcutText } from './health.js';
 import { sampleState } from './sample.js';
 import { QUESTS, RACE_MAX, gameStatus, raceStatus } from './game.js';
 import { makeSetup, setupRecent } from './watchsetup.js';
 
 let state = load();
+if (combineWorkouts(state)) save(state);   // older days: the same exercise logged twice becomes one
 const $ = id => document.getElementById(id);
 const today = () => ymd(new Date());
 let day = today();
@@ -278,7 +279,7 @@ function showWorkouts(box, res, list, on, done) {
     for (const k of picked) {
       const w = { id: uid(), date: on, ...list[k] }, inp = box.querySelector(`[data-wkcal="${k}"]`);
       if (inp) { w.kcal = Math.max(0, +inp.value || 0); if (tracked) w.tracked = true; }
-      state.workouts.push(w);
+      addWorkout(state, w);
     }
     if (on === today()) state.coach = { [on]: { verdict: res.verdict, reason: res.reason, refuel: res.refuel } };   // only the latest is kept
     persist(); done(); msg('wvNote', `Logged ${picked.length} exercise${picked.length === 1 ? '' : 's'}.`); render();
@@ -410,24 +411,26 @@ function lastOf(name) {
 }
 function wClose() { $('wPanel').hidden = true; $('wResults').hidden = false; }
 function wSaved(text) { wClose(); $('wType').value = ''; $('wResults').innerHTML = ''; $('wHint').textContent = text; render(); }
-async function wOpen(ex) {
+// edit = a logged workout to change (its sets or minutes are filled in, and Save replaces them)
+async function wOpen(ex, edit) {
   const { activeKcal } = await exMod();
-  const P = $('wPanel'), last = lastOf(ex.name);
+  const P = $('wPanel'), last = edit || lastOf(ex.name);
   $('wResults').hidden = true; P.hidden = false;
-  const head = `<div class="pname">${esc(ex.name)}</div><div class="pbrand">${esc(ex.group)}${last ? ` · last time (${esc(last.date)}): ${esc(last.setList ? setsText(last) : r0(last.minutes) + ' min')}` : ''}</div>`;
-  const btns = `<div class="row"><button type="button" class="primary" id="wAdd">Log it</button><button type="button" id="wBack">Back</button></div>`;
+  const head = `<div class="pname">${esc(ex.name)}</div><div class="pbrand">${esc(ex.group)}${last && !edit ? ` · last time (${esc(last.date)}): ${esc(last.setList ? setsText(last) : r0(last.minutes) + ' min')}` : ''}</div>`;
+  const btns = `<div class="row"><button type="button" class="primary" id="wAdd">${edit ? 'Save' : 'Log it'}</button><button type="button" id="wBack">Back</button></div>`;
   if (ex.kind === 'cardio') {
     P.innerHTML = head + `<div class="setgrid cardio"><label>Minutes<input id="wMin" type="number" inputmode="numeric" value="${last ? r0(last.minutes) : ''}"></label>
-      <label>Calories<input id="wKcal" type="number" inputmode="numeric"></label></div>
+      <label>Calories<input id="wKcal" type="number" inputmode="numeric" value="${edit ? r0(edit.kcal) : ''}"></label></div>
       <p class="hint">Calories are a guess from your weight — change them if your watch says different.</p>` + btns;
-    let typed = false;
+    let typed = !!edit;
     const upd = () => { if (!typed && ex.met) $('wKcal').value = +$('wMin').value ? activeKcal(ex.met, state.profile.weightKg, +$('wMin').value) : ''; };
     $('wMin').oninput = upd; $('wKcal').oninput = () => { typed = $('wKcal').value !== ''; }; upd();
     $('wAdd').onclick = () => {
       const minutes = +$('wMin').value || 0, kcal = +$('wKcal').value || 0;
       if (!minutes) { $('wMin').focus(); return; }
-      state.workouts.push({ id: uid(), date: day, type: ex.name, kind: 'cardio', minutes, kcal, source: 'manual' }); persist();
-      wSaved(`Logged ${ex.name} · ${minutes} min.`);
+      if (edit) { edit.minutes = minutes; edit.kcal = kcal; persist(); wSaved(`Saved ${ex.name} · ${minutes} min.`); return; }
+      const w = addWorkout(state, { id: uid(), date: day, type: ex.name, kind: 'cardio', minutes, kcal, source: 'manual' }); persist();
+      wSaved(`Logged ${ex.name} · ${r0(w.minutes)} min today.`);
     };
     $('wMin').focus();
   } else {
@@ -445,9 +448,9 @@ async function wOpen(ex) {
     $('wAdd').onclick = () => {
       const setList = rows().filter(x => x.reps > 0);
       if (!setList.length) { const r = document.querySelector('#wSets .reps'); if (r) r.focus(); return; }
-      const w = { id: uid(), date: day, type: ex.name, kind: 'lift', setList, unit: u, minutes: 0, kcal: 0, strength: true, source: 'manual' };
-      state.workouts.push(w); persist();
-      wSaved(`Logged ${ex.name} · ${setsText(w)}.`);
+      if (edit) { edit.setList = setList; edit.unit = u; persist(); wSaved(`Saved ${ex.name} · ${setsText(edit)}.`); return; }
+      const w = addWorkout(state, { id: uid(), date: day, type: ex.name, kind: 'lift', setList, unit: u, minutes: 0, kcal: 0, strength: true, source: 'manual' }); persist();
+      wSaved(`Logged ${ex.name} · ${w.setList.length} sets today: ${setsText(w)}.`);
     };
     const first = document.querySelector('#wSets .reps'); if (first) first.focus();
   }
@@ -554,8 +557,15 @@ function renderMove() {
     <small>${w.setList ? `${w.setList.length} sets · ${esc(setsText(w))}` : `${w.reps ? `${w.sets > 1 ? w.sets + ' sets · ' : ''}${w.reps} reps · ` : ''}${r0(w.minutes)} min`}</small>
     ${w.tips && w.tips.length ? `<details><summary class="wnote">Form tips</summary><ul class="tips">${w.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
     </div><span class="kcal">${w.setList ? '' : r0(w.kcal)}</span>
+    ${w.source === 'manual' ? `<button type="button" class="link" data-edit-w="${esc(w.id)}">Edit</button>` : ''}
     <button class="del" data-del-w="${esc(w.id)}" aria-label="Delete">✕</button></li>`).join('')
     : '<li class="empty">No workouts this day.</li>';
+  document.querySelectorAll('[data-edit-w]').forEach(b => b.onclick = async () => {
+    const w = state.workouts.find(x => x.id === b.dataset.editW); if (!w) return;
+    const { findExercise } = await exMod();
+    await wOpen(findExercise(w.type) || { name: w.type, group: w.kind === 'lift' ? 'Your exercise' : 'Cardio & sports', kind: w.kind }, w);
+    $('wPanel').scrollIntoView({ block: 'center' });
+  });
   document.querySelectorAll('[data-del-w]').forEach(b => b.onclick = () => {
     state.workouts = state.workouts.filter(w => w.id !== b.dataset.delW); if (state.coach) delete state.coach[day]; persist(); render();
   });

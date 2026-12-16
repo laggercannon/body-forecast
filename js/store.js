@@ -45,3 +45,22 @@ export function setQty(f, q) {
   for (const k in b.per) f[k] = k === 'kcal' ? Math.round(b.per[k] * q) : r1(b.per[k] * q);
   f.name = b.unit ? `${b.name} ${r1(b.amt * q)} ${b.unit}` : q === 1 ? b.name : `${b.name} ×${q}`;
 }
+
+// One exercise = one workout a day. Logging an exercise you already logged that day adds its sets (or minutes) to it.
+const sameWorkout = (a, b) => a.date === b.date && a.source === 'manual' && b.source === 'manual' && a.kind === b.kind && (a.kind === 'lift' ? !!(a.setList && b.setList) : a.kind === 'cardio')
+  && a.type.toLowerCase() === b.type.toLowerCase();
+function mergeInto(a, b) {
+  if (a.kind === 'lift') a.setList = [...(a.setList || []), ...(b.setList || [])];
+  else { a.minutes = (+a.minutes || 0) + (+b.minutes || 0); a.kcal = (+a.kcal || 0) + (+b.kcal || 0); }
+}
+export function addWorkout(state, w) {
+  const had = state.workouts.find(x => sameWorkout(x, w));
+  if (had) { mergeInto(had, w); return had; }
+  state.workouts.push(w); return w;
+}
+// Joins workouts that were logged twice on the same day (from before this rule). Returns true if anything changed.
+export function combineWorkouts(state) {
+  const out = [];
+  for (const w of state.workouts) { const had = out.find(x => sameWorkout(x, w)); if (had) mergeInto(had, w); else out.push(w); }
+  const changed = out.length !== state.workouts.length; state.workouts = out; return changed;
+}
