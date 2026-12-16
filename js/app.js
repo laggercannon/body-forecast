@@ -1,6 +1,6 @@
 import { ymd, addDays, dayFood, dayActivity, weeklyBalance, forecast, bodyFatOf, parseFoodLine, dailyGoal, mealSpeech, goalPlan, reachDay,
   kgToLb, lbToKg, cmToIn, inToCm } from './model.js';
-import { load, save, uid, emptyState, mergeHealth, addWater } from './store.js';
+import { load, save, uid, emptyState, mergeHealth, addWater, qtyOf, setQty } from './store.js';
 import { importHealthExport, parseShortcutText } from './health.js';
 import { sampleState } from './sample.js';
 import { QUESTS, RACE_MAX, gameStatus, raceStatus } from './game.js';
@@ -376,7 +376,8 @@ function renderFood() {
   }
   renderWater();
   const items = state.foods.filter(f => f.date === day);
-  $('foodList').innerHTML = items.length ? items.map(f => `<li><div class="name">${esc(f.name)}<small>${r0(f.p)}p · ${r0(f.c)}c · ${r0(f.f)}f</small></div>
+  $('foodList').innerHTML = items.length ? items.map(f => `<li><div class="name">${esc(f.name)}<small>${r0(f.p)}p · ${r0(f.c)}c · ${r0(f.f)}f</small>
+    <span class="qty"><button type="button" data-qty="-1" data-id="${f.id}" aria-label="One less">−</button><input type="number" inputmode="decimal" step="any" min="0.25" value="${qtyOf(f)}" data-qty-in="${f.id}" aria-label="How many"><span>×</span><button type="button" data-qty="1" data-id="${f.id}" aria-label="One more">+</button></span></div>
     <span class="kcal">${r0(f.kcal)}</span><button class="del" data-del-food="${f.id}" aria-label="Delete">✕</button></li>`).join('')
     : '<li class="empty">Nothing yet. Type above and press Enter.</li>';
   $('recentFoods').innerHTML = recentFoods().map((f, i) => `<button type="button" data-recent="${i}">+ ${esc(f.name)} · ${r0(f.kcal)}</button>`).join('');
@@ -385,6 +386,13 @@ function renderFood() {
     const f = rec[+b.dataset.recent];
     state.foods.push({ id: uid(), date: day, name: f.name, kcal: f.kcal, p: f.p, c: f.c, f: f.f }); persist(); render();
   });
+  // How many: − / + steps by 1 (by a half at 1 or below); or type any amount, like 1.5
+  const changeQty = (id, q) => { const f = state.foods.find(x => x.id === id); if (f && q > 0) { setQty(f, q); persist(); render(); } };
+  document.querySelectorAll('[data-qty]').forEach(b => b.onclick = () => {
+    const q = qtyOf(state.foods.find(x => x.id === b.dataset.id)), up = +b.dataset.qty > 0;
+    changeQty(b.dataset.id, up ? (q < 1 ? q + 0.5 : Math.floor(q) + 1) : (q <= 1 ? q - 0.5 : Math.ceil(q) - 1));
+  });
+  document.querySelectorAll('[data-qty-in]').forEach(i => i.onchange = () => changeQty(i.dataset.qtyIn, +i.value));
   document.querySelectorAll('[data-del-food]').forEach(b => b.onclick = () => {
     state.foods = state.foods.filter(f => f.id !== b.dataset.delFood); persist(); render();
   });
