@@ -19,6 +19,9 @@ const imperial = () => state.profile.units !== 'metric';
 const fmtW = kg => imperial() ? `${kgToLb(kg).toFixed(1)} lb` : `${kg.toFixed(1)} kg`;
 const fmtDW = kg => (kg >= 0 ? '+' : '−') + (imperial() ? `${Math.abs(kgToLb(kg)).toFixed(1)} lb` : `${Math.abs(kg).toFixed(1)} kg`);
 function persist() { save(state); }
+// Time a food was logged, "HH:MM" (can be changed in the list)
+const nowHM = () => new Date().toTimeString().slice(0, 5);
+const fmtHM = hm => new Date(`2000-01-01T${hm}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 // ---------------- tabs + day ----------------
 function showTab(t) {
@@ -41,7 +44,7 @@ const HINT = 'Type a brand or food to search. Add a number to log it your own wa
 let searchTimer = null, searchCtl = null, results = [];
 const fmtKcal = k => k == null ? '—' : r0(k);
 function addFood(entry) {
-  state.foods.push({ id: uid(), date: day, ...entry }); persist();
+  state.foods.push({ id: uid(), date: day, time: nowHM(), ...entry }); persist();
   $('quickLine').value = ''; clearSearch(); $('quickPreview').textContent = `Added ${entry.name} (${r0(entry.kcal)} kcal).`;
   render();
 }
@@ -180,7 +183,7 @@ function showEstimate(box, res, { head, from, done }) {
     let n = 0;
     box.querySelectorAll('[data-pk]').forEach(cb => {
       if (!cb.checked) return; const it = items[+cb.dataset.pk]; const k = it.kcal0 ? it.kcal / it.kcal0 : 1;
-      state.foods.push({ id: uid(), date: day, name: `${it.name} (${it.portion})`, kcal: Math.round(it.kcal),
+      state.foods.push({ id: uid(), date: day, time: nowHM(), name: `${it.name} (${it.portion})`, kcal: Math.round(it.kcal),
         p: Math.round(it.protein_g * k), c: Math.round(it.carbs_g * k), f: Math.round(it.fat_g * k), fi: Math.round((it.fiber_g || 0) * k), src: from }); n++;
     });
     persist(); done(); msg('photoMsg', `Added ${n} item${n === 1 ? '' : 's'} from your ${from}.`); render();
@@ -376,16 +379,22 @@ function renderFood() {
     $('foodLeft').innerHTML = `${k >= 0 ? `<b>${r0(k)}</b> calories left` : `<b>${r0(-k)}</b> calories over`} of ${r0(aim)} · ${p > 0 ? `<b>${r0(p)} g</b> protein to go` : 'protein goal reached ✓'}`;
   }
   renderWater();
-  const items = state.foods.filter(f => f.date === day);
+  const items = state.foods.filter(f => f.date === day).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  // How long since the last meal today, so meals aren't too close together
+  const eaten = day === today() && items.map(f => f.time).filter(t => t && t <= nowHM()).pop();
+  const mins = eaten ? (Date.parse(`2000-01-01T${nowHM()}`) - Date.parse(`2000-01-01T${eaten}`)) / 60000 : 0;
+  $('lastMeal').hidden = !eaten;
+  if (eaten) $('lastMeal').innerHTML = `Last ate at <b>${fmtHM(eaten)}</b> · ${mins >= 60 ? Math.floor(mins / 60) + ' h ' : ''}${mins % 60} min ago`;
   $('foodList').innerHTML = items.length ? items.map(f => `<li><div class="name">${esc(f.name)}<small>${r0(f.p)}p · ${r0(f.c)}c · ${r0(f.f)}f</small>
-    <span class="qty"><button type="button" data-qty="-1" data-id="${f.id}" aria-label="One less">−</button><input type="number" inputmode="decimal" step="any" min="0.25" value="${qtyOf(f)}" data-qty-in="${f.id}" aria-label="How many"><span>×</span><button type="button" data-qty="1" data-id="${f.id}" aria-label="One more">+</button></span></div>
+    <span class="qty"><button type="button" data-qty="-1" data-id="${f.id}" aria-label="One less">−</button><input type="number" inputmode="decimal" step="any" min="0.25" value="${qtyOf(f)}" data-qty-in="${f.id}" aria-label="How many"><span>×</span><button type="button" data-qty="1" data-id="${f.id}" aria-label="One more">+</button>
+    <span>at</span><input type="time" class="ftime" value="${f.time || ''}" data-time-in="${f.id}" aria-label="Time eaten"></span></div>
     <span class="kcal">${r0(f.kcal)}</span><button class="del" data-del-food="${f.id}" aria-label="Delete">✕</button></li>`).join('')
     : '<li class="empty">Nothing yet. Type above and press Enter.</li>';
   $('recentFoods').innerHTML = recentFoods().map((f, i) => `<button type="button" data-recent="${i}">+ ${esc(f.name)} · ${r0(f.kcal)}</button>`).join('');
   const rec = recentFoods();
   document.querySelectorAll('[data-recent]').forEach(b => b.onclick = () => {
     const f = rec[+b.dataset.recent];
-    state.foods.push({ id: uid(), date: day, name: f.name, kcal: f.kcal, p: f.p, c: f.c, f: f.f }); persist(); render();
+    state.foods.push({ id: uid(), date: day, time: nowHM(), name: f.name, kcal: f.kcal, p: f.p, c: f.c, f: f.f }); persist(); render();
   });
   // How many: − / + steps by 1 (by a half at 1 or below); or type any amount, like 1.5
   const changeQty = (id, q) => { const f = state.foods.find(x => x.id === id); if (f && q > 0) { setQty(f, q); persist(); render(); } };
@@ -394,6 +403,9 @@ function renderFood() {
     changeQty(b.dataset.id, up ? (q < 1 ? q + 0.5 : Math.floor(q) + 1) : (q <= 1 ? q - 0.5 : Math.ceil(q) - 1));
   });
   document.querySelectorAll('[data-qty-in]').forEach(i => i.onchange = () => changeQty(i.dataset.qtyIn, +i.value));
+  document.querySelectorAll('[data-time-in]').forEach(i => i.onchange = () => {
+    const f = state.foods.find(x => x.id === i.dataset.timeIn); if (f) { f.time = i.value; persist(); render(); }
+  });
   document.querySelectorAll('[data-del-food]').forEach(b => b.onclick = () => {
     state.foods = state.foods.filter(f => f.id !== b.dataset.delFood); persist(); render();
   });
